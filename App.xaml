@@ -1,0 +1,138 @@
+<Application x:Class="FortniteStats.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <Application.Resources>
+        <!-- Nuit de tempête : violet profond, or réservé aux victoires -->
+        <Color x:Key="NightColor">#15112A</Color>
+        <SolidColorBrush x:Key="Night" Color="#15112A"/>
+        <SolidColorBrush x:Key="Panel" Color="#1D1838"/>
+        <SolidColorBrush x:Key="Raised" Color="#2A2350"/>
+        <SolidColorBrush x:Key="Line" Color="#2F2856"/>
+        <SolidColorBrush x:Key="Fg" Color="#F5F2FF"/>
+        <SolidColorBrush x:Key="Muted" Color="#A49CCB"/>
+        <SolidColorBrush x:Key="Faint" Color="#6E6699"/>
+        <SolidColorBrush x:Key="Storm" Color="#9B6BFF"/>
+        <SolidColorBrush x:Key="Gold" Color="#FFC83D"/>
+        <SolidColorBrush x:Key="Hurt" Color="#FF6B8B"/>
+        <SolidColorBrush x:Key="Loot" Color="#46E0C2"/>
+        <SolidColorBrush x:Key="Dim" Color="#5A4F8C"/>
+
+        <FontFamily x:Key="Display">pack://application:,,,/Fonts/#Barlow Condensed</FontFamily>
+        <FontFamily x:Key="Body">pack://application:,,,/Fonts/#Barlow</FontFamily>
+
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource Muted}"/>
+            <Setter Property="FontSize" Value="14"/>
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Display}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="24"/>
+            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
+        </Style>
+        <Style x:Key="Figure" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource Display}"/>
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="40"/>
+            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+        </Style>
+
+        <!-- Une valeur clé : grand chiffre, libellé dessous -->
+        <DataTemplate x:Key="FigureTemplate">
+            <StackPanel Margin="0,0,40,18" MinWidth="96">
+                <TextBlock Text="{Binding Value}" Style="{StaticResource Figure}"/>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource Label}" Margin="0,-4,0,0"/>
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- Ligne « libellé … valeur » -->
+        <DataTemplate x:Key="RowTemplate">
+            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,9">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Foreground="{StaticResource Fg}" FontWeight="Medium" FontSize="15"/>
+                    <TextBlock Text="{Binding Label}" Foreground="{StaticResource Muted}" FontSize="15"/>
+                </DockPanel>
+            </Border>
+        </DataTemplate>
+
+        <Style x:Key="Bar" TargetType="ProgressBar">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ProgressBar">
+                        <Grid>
+                            <Border x:Name="PART_Track" Background="{StaticResource Raised}" CornerRadius="5"/>
+                            <Border x:Name="PART_Indicator" HorizontalAlignment="Left" CornerRadius="5">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="#9B6BFF" Offset="0"/>
+                                        <GradientStop Color="#FFC83D" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="{StaticResource Raised}"/>
+            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource Line}"/>
+            <Setter Property="FontFamily" Value="{StaticResource Body}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="10,6"/>
+        </Style>
+
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="MinWidth" Value="8"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Track x:Name="PART_Track" IsDirectionReversed="True">
+                            <Track.Thumb>
+                                <Thumb>
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border Background="#3A3266" CornerRadius="4"/>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Élément de navigation : pas de surbrillance système, focus clavier visible -->
+        <Style x:Key="NavItem" TargetType="ListBoxItem">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="B" Background="Transparent" CornerRadius="8" Padding="12,7" Margin="8,1"
+                                BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="#221C42"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="B" Property="Background" Value="{StaticResource Raised}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Storm}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Application.Resources>
+</Application>

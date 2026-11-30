@@ -1,0 +1,255 @@
+using System.Collections.Concurrent;
+using System.IO;
+using System.Text.Json;
+using FortniteReplayReader;
+using FortniteReplayReader.Models;
+using Unreal.Core.Models.Enums;
+
+namespace FortniteStats;
+
+/// Kind : knock, elim (moi sur un adversaire) ; knocked, died, revived, rebooted (ce qui m'arrive).
+public record Event(double T, string Kind, string? Other, bool OtherBot, string? Weapon, string? Rarity, double? Meters, double X, double Y);
+public record Mate(string Name, int? Level, int Kills, bool Bot);
+public record Zone(double X, double Y, double R);
+public record Spot(double X, double Y, bool Broken);
+
+public class Match
+{
+    public int Version { get; set; }           // version du lecteur qui a produit ces données
+    public string? Build { get; set; }         // version du jeu, ex. « ++Fortnite+Release-38.10 »
+    public string File { get; set; } = "";
+    public long Size { get; set; }
+    public long Modified { get; set; }
+    public DateTime Date { get; set; }          // heure locale, telle qu'écrite par le jeu
+    public int DurationMs { get; set; }
+    public bool Complete { get; set; }          // la partie contient ses statistiques de fin
+    public string? Playlist { get; set; }
+    public string? Name { get; set; }
+    public int? Level { get; set; }
+    public int? Placement { get; set; }
+    public int? Players { get; set; }
+    public int Kills { get; set; }
+    public int TeamKills { get; set; }
+    public int Assists { get; set; }
+    public double Accuracy { get; set; }
+    public long WeaponDamage { get; set; }
+    public long DamageToPlayers { get; set; }
+    public long Revives { get; set; }
+    public long DamageTaken { get; set; }
+    public long StructureDamage { get; set; }
+    public long MaterialsGathered { get; set; }
+    public long MaterialsUsed { get; set; }
+    public double DistanceKm { get; set; }
+    public double? DeathT { get; set; }         // secondes depuis le début du replay
+    public List<Mate> Team { get; set; } = [];
+    public List<Event> Events { get; set; } = [];
+    public List<Zone> Zones { get; set; } = [];
+    public float[] Path { get; set; } = [];     // x0, y0, x1, y1… en unités du jeu (1 m = 100)
+    public int ChestsOpened { get; set; }
+    public int ChestsBroken { get; set; }
+    public int TeamChests { get; set; }         // ouverts ou cassés par les coéquipiers
+    public List<Spot> Chests { get; set; } = [];
+}
+
+public static class ReplayParser
+{
+    public const int Version = 3;   // à augmenter quand Parse extrait de nouvelles données : l'historique sera relu
+
+    public static Match Parse(FileInfo file)
+    {
+        var reader = new ChestReader(ParseMode.Full);
+        var r = reader.ReadReplay(file.FullName);
+        var m = new Match
+        {
+            Version = Version, Build = r.Header?.Branch,
+            File = file.Name, Size = file.Length, Modified = file.LastWriteTimeUtc.Ticks,
+            Date = r.Info.Timestamp, DurationMs = (int)r.Info.LengthInMs,
+            Playlist = r.GameData?.CurrentPlaylist,
+        };
+        var players = r.PlayerData?.ToList() ?? [];
+        var me = players.FirstOrDefault(p => p.IsReplayOwner);
+        if (me is null || r.Stats is null || r.TeamStats is null) return m;   // replay coupé ou trop court
+
+        var s = r.Stats;
+        m.Complete = true;
+        m.Name = me.PlayerName;
+        m.Level = me.Level;
+        m.Placement = (int)r.TeamStats.Position;
+        m.Players = (int)r.TeamStats.TotalPlayers;
+        m.Kills = (int)s.Eliminations;
+        m.TeamKills = (int?)me.TeamKills ?? m.Kills;
+        m.Assists = (int)s.Assists;
+        m.Accuracy = s.Accuracy;
+        m.WeaponDamage = s.WeaponDamage;
+        m.DamageToPlayers = s.DamageToPlayers;
+        m.Revives = s.Revives;
+        m.DamageTaken = s.DamageTaken;
+        m.StructureDamage = s.DamageToStructures;
+        m.MaterialsGathered = s.MaterialsGathered;
+        m.MaterialsUsed = s.MaterialsUsed;
+        m.DistanceKm = s.TotalTraveled / 100_000.0;
+
+        // Les positions donnent l'écart entre l'horloge du serveur et celle du replay.
+        var moves = (me.Locations ?? []).Where(l => l.ReplicatedMovement?.Location is not null && l.LastUpdateTime is not null).ToList();
+        var offsets = moves.Where(l => l.ReplicatedWorldTimeSecondsDouble > 0)
+            .Select(l => l.ReplicatedWorldTimeSecondsDouble!.Value - l.LastUpdateTime!.Value).Order().ToList();
+        var offset = offsets.Count > 0 ? offsets[offsets.Count / 2] : 0;
+        if (m.Placement != 1 && me.DeathTimeDouble > 0) m.DeathT = me.DeathTimeDouble - offset;
+
+        m.Path = Simplify(moves.OrderBy(l => l.LastUpdateTime).Select(l => l.ReplicatedMovement!.Value.Location!));
+        m.Zones = (r.MapData?.SafeZones ?? [])
+            .Where(z => z.NextCenter is not null && z.NextRadius > 0)
+            .Select(z => new Zone(z.NextCenter!.X, z.NextCenter.Y, z.NextRadius)).ToList();
+        reader.CreditCollapses();
+        if (reader.Me is { } recorder)
+        {
+            var loot = reader.Events.Where(e => e.Opener != null && e.Class.Contains("Chest", StringComparison.OrdinalIgnoreCase)).ToList();
+            var mine = loot.Where(e => e.Opener == recorder).ToList();
+            m.ChestsOpened = mine.Count(e => !e.Destroyed);
+            m.ChestsBroken = mine.Count(e => e.Destroyed);
+            m.TeamChests = loot.Count(e => e.Opener != recorder && recorder.Team != null && e.Opener!.Team == recorder.Team);
+            m.Chests = mine.Where(e => e.X != 0 || e.Y != 0).Select(e => new Spot(e.X, e.Y, e.Destroyed)).ToList();
+        }
+
+        m.Team = players.Where(p => p.TeamIndex == me.TeamIndex && p.Id != me.Id)
+            .Select(p => new Mate(Name(p), p.Level, (int)(p.Kills ?? 0), p.IsBot)).ToList();
+
+        var byId = players.Where(p => p.Id is not null).GroupBy(p => p.Id!.Value).ToDictionary(g => g.Key, g => g.First());
+        foreach (var k in (r.KillFeed ?? []).OrderBy(k => k.ReplicatedWorldTimeSecondsDouble))
+        {
+            bool mine = k.FinisherOrDowner == me.Id && k.PlayerId != me.Id, onMe = k.PlayerId == me.Id;
+            if (!mine && !onMe) continue;
+            var other = byId.GetValueOrDefault((mine ? k.PlayerId : k.FinisherOrDowner) ?? -1);
+            if (other?.Id == me.Id) other = null;
+            var last = m.Events.LastOrDefault(e => e.Kind is "knocked" or "died" or "revived" or "rebooted");
+            var kind = mine ? (k.IsDowned ? "knock" : "elim")
+                : k.IsRevived ? (last?.Kind == "died" ? "rebooted" : "revived")
+                : k.IsDowned ? "knocked" : "died";
+            var (weapon, rarity) = kind is "revived" or "rebooted" ? (null, null) : Weapon(k.DeathTags);
+            m.Events.Add(new Event((k.ReplicatedWorldTimeSecondsDouble ?? 0) - offset, kind,
+                other is null ? null : Name(other), other?.IsBot ?? false, weapon, rarity,
+                k.Distance > 0 ? k.Distance / 100 : null, k.DeathLocation?.X ?? 0, k.DeathLocation?.Y ?? 0));
+        }
+        return m;
+    }
+
+    static string Name(PlayerData p) => string.IsNullOrWhiteSpace(p.PlayerName) ? "Joueur anonyme" : p.PlayerName;
+
+    // Un point tous les 10 m suffit pour dessiner le trajet.
+    static float[] Simplify(IEnumerable<Unreal.Core.Models.FVector> points)
+    {
+        var path = new List<float>();
+        double lx = double.NaN, ly = double.NaN;
+        foreach (var p in points)
+        {
+            if (!double.IsNaN(lx) && (p.X - lx) * (p.X - lx) + (p.Y - ly) * (p.Y - ly) < 1000 * 1000) continue;
+            path.Add((float)p.X); path.Add((float)p.Y);
+            (lx, ly) = (p.X, p.Y);
+        }
+        return [.. path];
+    }
+
+    static readonly Dictionary<string, string> Items = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["harmlessthrift.slingshot"] = "Lance-pierre",
+        ["DrumShotgun"] = "Fusil à pompe à tambour",
+        ["pump_shotgun"] = "Fusil à pompe",
+        ["DoubleBarrelShotgun"] = "Fusil à double canon",
+        ["assault_rifle"] = "Fusil d'assaut",
+        ["heavy_assault_rifle"] = "Fusil d'assaut lourd",
+        ["InfantryRifle"] = "Fusil d'infanterie",
+        ["TacticalSMG"] = "Mitraillette tactique",
+        ["smg"] = "Mitraillette",
+        ["pistol"] = "Pistolet",
+        ["FlintKnockPistol"] = "Pistolet à silex",
+        ["rocket_launcher"] = "Lance-roquettes",
+    };
+
+    static readonly Dictionary<string, string> Families = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["shotgun"] = "Fusil à pompe", ["rifle"] = "Fusil d'assaut", ["smg"] = "Mitraillette",
+        ["pistol"] = "Pistolet", ["bow"] = "Arc", ["sniper"] = "Fusil de précision",
+        ["rocket_launcher"] = "Lance-roquettes",
+    };
+
+    // Les tags qui suivent « Gameplay.Damage » décrivent la source des dégâts ; ceux d'avant, la victime.
+    public static (string?, string?) Weapon(IEnumerable<string>? all)
+    {
+        var tags = (all ?? []).Where(t => t is not null).ToList();
+        var dmg = tags.Skip(Math.Max(0, tags.FindIndex(t => t.StartsWith("Gameplay.Damage")))).ToList();
+        var rarity = dmg.FirstOrDefault(t => t.StartsWith("Rarity."))?[7..];
+        if (dmg.Contains("Gameplay.Damage.OutsideSafeZone")) return ("Tempête", null);
+        if (dmg.Any(t => t is "Weapon.Melee" or "phoebe.weapon.melee")) return ("Pioche", null);
+        var item = dmg.FirstOrDefault(t => t.StartsWith("phoebe.items."))?[13..];
+        if (item is not null && Items.TryGetValue(item, out var name)) return (name, rarity);
+        var family = dmg.FirstOrDefault(t => t.StartsWith("phoebe.weapon.ranged."))?[21..];
+        if (family is not null) return (Families.GetValueOrDefault(family, family.Replace('_', ' ')), rarity);
+        if (dmg.Contains("Gameplay.Damage.DBNOBleedOut")) return ("Hémorragie", null);
+        return (null, null);
+    }
+}
+
+public static class Library
+{
+    public record Step(int Done, int Total, Match? Last);
+
+    public static readonly string ReplayDir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FortniteGame", "Saved", "Demos");
+
+    static readonly string CachePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FortniteStats", "history.json");
+
+    /// Charge l'historique, analyse les replays nouveaux ou modifiés, sauvegarde.
+    /// Les parties restent dans l'historique même quand Fortnite efface le fichier.
+    public static (List<Match> Matches, int Added, int Failed) Refresh(IProgress<Step>? progress = null)
+    {
+        var history = Load();
+        // Une partie lue par une version plus ancienne est relue tant que son fichier existe ; sinon elle est gardée telle quelle.
+        var known = history.Values.Where(m => m.Version == ReplayParser.Version).Select(m => (m.File, m.Size, m.Modified)).ToHashSet();
+        var files = Directory.Exists(ReplayDir) ? new DirectoryInfo(ReplayDir).GetFiles("*.replay") : [];
+        var todo = files.Where(f => !known.Contains((f.Name, f.Length, f.LastWriteTimeUtc.Ticks))).ToList();
+
+        var parsed = new ConcurrentBag<Match>();
+        int done = 0, failed = 0;
+        progress?.Report(new(0, todo.Count, null));
+        Parallel.ForEach(todo, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, f =>
+        {
+            Match? m = null;
+            try { parsed.Add(m = ReplayParser.Parse(f)); }
+            catch (Exception) { Interlocked.Increment(ref failed); }   // fichier en cours d'écriture : nouvel essai au prochain démarrage
+            progress?.Report(new(Interlocked.Increment(ref done), todo.Count, m));
+        });
+
+        var added = 0;
+        foreach (var m in parsed)
+        {
+            if (!history.ContainsKey(m.Date.Ticks)) added++;
+            history[m.Date.Ticks] = m;      // clé = date de la partie : un fichier renommé n'est pas doublé
+        }
+
+        var list = history.Values.OrderByDescending(m => m.Date).ToList();
+        if (parsed.Count > 0)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CachePath)!);
+            System.IO.File.WriteAllText(CachePath + ".tmp", JsonSerializer.Serialize(list));
+            System.IO.File.Move(CachePath + ".tmp", CachePath, true);
+        }
+        return (list, added, failed);
+    }
+
+    static Dictionary<long, Match> Load()
+    {
+        if (!System.IO.File.Exists(CachePath)) return [];
+        try
+        {
+            return JsonSerializer.Deserialize<List<Match>>(System.IO.File.ReadAllText(CachePath))!
+                .GroupBy(m => m.Date.Ticks).ToDictionary(g => g.Key, g => g.First());
+        }
+        catch (JsonException)
+        {
+            // Historique illisible : on le met de côté au lieu de l'écraser.
+            System.IO.File.Move(CachePath, CachePath + ".corrompu", true);
+            return [];
+        }
+    }
+}
