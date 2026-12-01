@@ -228,6 +228,68 @@ public partial class MainWindow : Window
         }
     }
 
+    // ---------- Mise en page ----------
+
+    /// Fenêtre large : le contenu prend toute la largeur et passe sur trois colonnes, pour tout voir sans défiler.
+    void OnResize(object sender, SizeChangedEventArgs e)
+    {
+        var width = Scroll.ViewportWidth - 104;   // moins les marges du contenu
+        if (width <= 0) return;
+        var wide = width >= 1300;
+        // Calé à gauche, le contenu prendrait la largeur de ce qu'il contient : on lui donne celle de la fenêtre.
+        Content.Width = Math.Min(width, wide ? 2400 : 1200);
+        var star = new GridLength(1, GridUnitType.Star);
+        GridLength Px(double v) => new(v);
+
+        // Une partie : carte à la hauteur de l'écran | chiffres | équipe puis déroulé.
+        var map = Math.Max(420, Math.Min(Scroll.ViewportHeight - 330, Math.Min(760, width * 0.45)));
+        MapCol.Width = wide ? Px(map) : new GridLength(11, GridUnitType.Star);
+        MapCol.MaxWidth = wide ? double.PositiveInfinity : 620;
+        StatsCol.Width = wide ? star : new GridLength(9, GridUnitType.Star);
+        SideGap.Width = Px(wide ? 56 : 0);
+        SideCol.Width = wide ? new GridLength(1.1, GridUnitType.Star) : Px(0);
+        Place(Side, wide ? 1 : 2, wide ? 4 : 0, wide ? 1 : 3, new Thickness(0, wide ? 0 : 44, 0, 0));
+        Place(TeamPanel, 0, wide ? 0 : 2, wide ? 3 : 1, new Thickness(0, 0, 0, wide ? 36 : 0));
+        Place(TimelinePanel, wide ? 1 : 0, 0, wide ? 3 : 1, new Thickness(0));
+
+        // Vue d'ensemble : [forme et tableau] | [armes, records, modes l'un sous l'autre].
+        Pair(OverviewPair, wide, 64, 0.62);
+        Place(WeaponsPanel, 0, 0, wide ? 3 : 1, new Thickness(0));
+        Grid.SetRowSpan(WeaponsPanel, wide ? 1 : 2);
+        Place(RecordsPanel, wide ? 1 : 0, wide ? 0 : 2, wide ? 3 : 1, new Thickness(0, wide ? 40 : 0, 0, 0));
+        Place(ModesPanel, wide ? 2 : 1, wide ? 0 : 2, wide ? 3 : 1, new Thickness(0, wide ? 40 : 36, 0, 0));
+
+        // Coffres : [total | chiffres], [session | courbe], puis carte | par jour | records.
+        Pair(ChestHeroPair, wide, 64, 1.2);
+        Pair(SessionPair, wide, 64, 1);
+        ChestGap.Width = Px(wide ? 56 : 0);
+        ChestThird.Width = wide ? star : Px(0);
+        ChestDaysCol.Width = wide ? star : new GridLength(9, GridUnitType.Star);
+
+        // Coffres : carte | par jour | records.
+        ChestMapCol.Width = wide ? Px(Math.Max(420, Math.Min(Scroll.ViewportHeight - 160, Math.Min(640, width * 0.4)))) : new GridLength(11, GridUnitType.Star);
+        ChestMapCol.MaxWidth = wide ? double.PositiveInfinity : 560;
+        Place(ChestRecordsPanel, wide ? 0 : 1, wide ? 4 : 2, 1, new Thickness(0, wide ? 0 : 36, 0, 0));
+    }
+
+    /// Grille à deux blocs : le second passe sous le premier, ou à sa droite quand la fenêtre est large.
+    static void Pair(Grid g, bool wide, double gap, double ratio)
+    {
+        g.ColumnDefinitions[1].Width = new GridLength(wide ? gap : 0);
+        g.ColumnDefinitions[2].Width = wide ? new GridLength(ratio, GridUnitType.Star) : new GridLength(0);
+        var second = (FrameworkElement)g.Children[1];
+        Grid.SetRow(second, wide ? 0 : 1);
+        Grid.SetColumn(second, wide ? 2 : 0);
+    }
+
+    static void Place(FrameworkElement e, int row, int column, int span, Thickness margin)
+    {
+        Grid.SetRow(e, row);
+        Grid.SetColumn(e, column);
+        Grid.SetColumnSpan(e, span);
+        e.Margin = margin;
+    }
+
     // ---------- Comparaisons ----------
 
     /// Écart à ta moyenne, en vert quand c'est mieux, en rose quand c'est moins bien.
@@ -545,6 +607,7 @@ public partial class MainWindow : Window
         if (all.Contains("--chests")) LayerChests.IsChecked = true;
         if (args.Length >= 4) Nav.SelectedIndex = int.Parse(args[3]);
         if (args.Length >= 5) Height = int.Parse(args[4]);
+        if (all.Contains("--wide")) { Width = 1920; UpdateLayout(); OnResize(this, null!); }
         if (all.Contains("--loading") && _items.FirstOrDefault(i => i.Match.Complete) is { } sample) ShowProgress(new Library.Step(23, 38, sample.Match));
         await MapView.EnsureIsland();
         Map.InvalidateVisual();

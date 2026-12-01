@@ -85,8 +85,8 @@
             </ListBox>
         </DockPanel>
 
-        <ScrollViewer x:Name="Scroll" Grid.Column="1" VerticalScrollBarVisibility="Auto">
-            <Grid Margin="52,40,52,56" MaxWidth="1200" HorizontalAlignment="Left">
+        <ScrollViewer x:Name="Scroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" SizeChanged="OnResize">
+            <Grid x:Name="Content" Margin="52,40,52,56" HorizontalAlignment="Left">
 
                 <!-- ============ Vue d'ensemble ============ -->
                 <StackPanel x:Name="Overview">
@@ -123,6 +123,11 @@
                     </Grid>
                     <TextBlock x:Name="TrendNote" Style="{StaticResource Hint}" Margin="0,-6,0,48"/>
 
+                    <!-- Deux blocs : l'un sous l'autre, ou côte à côte quand la fenêtre est large -->
+                    <Grid x:Name="OverviewPair">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="0"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel x:Name="FormBlock">
                     <TextBlock Text="Ta forme, partie après partie" Style="{StaticResource Heading}" FontSize="30" Margin="0,0,0,4"/>
                     <TextBlock Style="{StaticResource Caption}"
                                Text="Chaque partie reçoit une note sur 100 : ta place compte pour 30 %, tes éliminations, tes dégâts et tes coffres pour 20 % chacun, tes assistances pour 10 %, chaque critère comparé à tes autres parties."/>
@@ -158,7 +163,7 @@
                             <DataTemplate>
                                 <Border x:Name="R" Background="{StaticResource Panel}" CornerRadius="8" Margin="0,0,0,4" Height="42" Cursor="Hand"
                                         MouseLeftButtonUp="OnRowClick">
-                                    <Grid>
+                                    <Grid x:Name="Extras" Grid.Row="1">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="80"/><ColumnDefinition Width="80"/>
                                             <ColumnDefinition Width="80"/><ColumnDefinition Width="90"/><ColumnDefinition Width="80"/><ColumnDefinition Width="190"/>
@@ -195,6 +200,7 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                     <TextBlock x:Name="RecentHint" Style="{StaticResource Hint}" Margin="0,8,0,52"/>
+                    </StackPanel>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -202,17 +208,21 @@
                             <ColumnDefinition Width="64"/>
                             <ColumnDefinition/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <StackPanel x:Name="WeaponsPanel" Grid.RowSpan="2">
                             <TextBlock Text="Tes armes les plus efficaces" Style="{StaticResource Heading}" Margin="0,0,0,2"/>
                             <TextBlock Text="Adversaires mis à terre ou éliminés, selon l'arme du premier coup décisif." Style="{StaticResource Caption}" Margin="0,0,0,16"/>
                             <ItemsControl x:Name="Weapons" ItemTemplate="{StaticResource BarTemplate}"/>
                         </StackPanel>
-                        <StackPanel Grid.Column="2">
+                        <StackPanel x:Name="RecordsPanel" Grid.Column="2">
                             <TextBlock Text="Records" Style="{StaticResource Heading}"/>
-                            <ItemsControl x:Name="Records" ItemTemplate="{StaticResource RowTemplate}" Margin="0,0,0,36"/>
+                            <ItemsControl x:Name="Records" ItemTemplate="{StaticResource RowTemplate}"/>
+                        </StackPanel>
+                        <StackPanel x:Name="ModesPanel" Grid.Row="1" Grid.Column="2" Margin="0,36,0,0">
                             <TextBlock Text="Par mode" Style="{StaticResource Heading}"/>
                             <ItemsControl x:Name="Modes" ItemTemplate="{StaticResource RowTemplate}"/>
                         </StackPanel>
+                    </Grid>
                     </Grid>
                 </StackPanel>
 
@@ -221,6 +231,10 @@
                     <TextBlock Text="Coffres" Style="{StaticResource PageTitle}"/>
                     <TextBlock Style="{StaticResource Caption}" Margin="0,0,0,8"
                                Text="Les coffres que tu as ouverts, ou cassés sans les ouvrir. Ceux de tes coéquipiers ne comptent que s'ils étaient près de toi : le replay ne voit que ce qui t'entoure."/>
+                    <!-- Deux blocs : l'un sous l'autre, ou côte à côte quand la fenêtre est large -->
+                    <Grid x:Name="ChestHeroPair" Margin="0,0,0,40">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="0"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,22">
                         <TextBlock x:Name="ChestTotal" FontFamily="{StaticResource Display}" FontWeight="ExtraBold" FontStyle="Italic"
                                    FontSize="150" LineHeight="138" LineStackingStrategy="BlockLineHeight" Foreground="{StaticResource Loot}" Margin="-6,0,28,0"/>
@@ -229,10 +243,16 @@
                             <TextBlock x:Name="ChestTotalSub" Style="{StaticResource Label}" FontSize="16"/>
                         </StackPanel>
                     </StackPanel>
-                    <ItemsControl x:Name="ChestFigures" ItemTemplate="{StaticResource FigureTemplate}" Margin="0,0,0,40">
+                    <ItemsControl x:Name="ChestFigures" Grid.Row="1" ItemTemplate="{StaticResource FigureTemplate}" VerticalAlignment="Bottom">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>
+                    </Grid>
 
+                    <!-- Deux blocs : l'un sous l'autre, ou côte à côte quand la fenêtre est large -->
+                    <Grid x:Name="SessionPair">
+                        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="0"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                    <StackPanel x:Name="SessionBlock">
                     <TextBlock x:Name="SessionTitle" Style="{StaticResource Heading}" FontSize="30" Margin="0,0,0,4"/>
                     <TextBlock x:Name="SessionCaption" Style="{StaticResource Caption}"/>
                     <ItemsControl x:Name="SessionMatches">
@@ -280,7 +300,9 @@
                         <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Fill="{StaticResource LootDark}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                         <TextBlock Text="Coéquipiers" Style="{StaticResource Label}"/>
                     </WrapPanel>
+                    </StackPanel>
 
+                    <StackPanel x:Name="ChestChartBlock" Grid.Row="1">
                     <TextBlock Text="Coffres partie après partie" Style="{StaticResource Heading}" FontSize="30" Margin="0,0,0,18"/>
                     <local:FormChart x:Name="ChestForm"/>
                     <WrapPanel Margin="76,4,0,48">
@@ -291,14 +313,19 @@
                         <Rectangle Width="18" Height="1" Stroke="{StaticResource Muted}" StrokeDashArray="3 3" Margin="0,0,6,0" VerticalAlignment="Center"/>
                         <TextBlock Text="Ta moyenne" Style="{StaticResource Label}"/>
                     </WrapPanel>
+                    </StackPanel>
+                    </Grid>
 
                     <Grid>
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="11*" MaxWidth="560"/>
+                            <ColumnDefinition x:Name="ChestMapCol" Width="11*" MaxWidth="560"/>
                             <ColumnDefinition Width="48"/>
-                            <ColumnDefinition Width="9*"/>
+                            <ColumnDefinition x:Name="ChestDaysCol" Width="9*"/>
+                            <ColumnDefinition x:Name="ChestGap" Width="0"/>
+                            <ColumnDefinition x:Name="ChestThird" Width="0"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel>
+                        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <StackPanel Grid.RowSpan="2">
                             <TextBlock Text="Où tu fouilles" Style="{StaticResource Heading}" Margin="0,0,0,2"/>
                             <TextBlock x:Name="ChestMapCaption" Style="{StaticResource Caption}" Margin="0,0,0,14"/>
                             <Border CornerRadius="14" Background="{StaticResource Panel}" Height="{Binding ActualWidth, RelativeSource={RelativeSource Self}}">
@@ -308,7 +335,9 @@
                         <StackPanel Grid.Column="2">
                             <TextBlock Text="Par jour" Style="{StaticResource Heading}" Margin="0,0,0,2"/>
                             <TextBlock Text="Tes coffres sur les 10 derniers jours joués. Survole un jour pour le détail." Style="{StaticResource Caption}" Margin="0,0,0,16"/>
-                            <ItemsControl x:Name="ChestDays" ItemTemplate="{StaticResource BarTemplate}" Margin="0,0,0,36"/>
+                            <ItemsControl x:Name="ChestDays" ItemTemplate="{StaticResource BarTemplate}"/>
+                        </StackPanel>
+                        <StackPanel x:Name="ChestRecordsPanel" Grid.Row="1" Grid.Column="2" Margin="0,36,0,0">
                             <TextBlock Text="Records de fouille" Style="{StaticResource Heading}"/>
                             <ItemsControl x:Name="ChestRecords" ItemTemplate="{StaticResource RowTemplate}"/>
                         </StackPanel>
@@ -343,9 +372,11 @@
 
                     <Grid x:Name="MatchBody">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="11*" MaxWidth="620"/>
+                            <ColumnDefinition x:Name="MapCol" Width="11*" MaxWidth="620"/>
                             <ColumnDefinition Width="48"/>
-                            <ColumnDefinition Width="9*"/>
+                            <ColumnDefinition x:Name="StatsCol" Width="9*"/>
+                            <ColumnDefinition x:Name="SideGap" Width="0"/>
+                            <ColumnDefinition x:Name="SideCol" Width="0"/>
                         </Grid.ColumnDefinitions>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
@@ -395,7 +426,15 @@
                             <ItemsControl x:Name="MoreStats" ItemTemplate="{StaticResource RowTemplate}"/>
                         </StackPanel>
 
-                        <StackPanel Grid.Row="2" Margin="0,44,0,0">
+                        <!-- Fenêtre étroite : déroulé et équipe sous la carte ; large : dans une troisième colonne -->
+                        <Grid x:Name="Side" Grid.Row="2" Grid.ColumnSpan="3" Margin="0,44,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="11*" MaxWidth="620"/>
+                                <ColumnDefinition Width="48"/>
+                                <ColumnDefinition Width="9*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                        <StackPanel x:Name="TimelinePanel">
                             <TextBlock x:Name="TimelineTitle" Text="Déroulé" Style="{StaticResource Heading}"/>
                             <ItemsControl x:Name="Timeline">
                                 <ItemsControl.ItemTemplate>
@@ -431,10 +470,11 @@
                             </ItemsControl>
                         </StackPanel>
 
-                        <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,44,0,0">
+                        <StackPanel x:Name="TeamPanel" Grid.Column="2">
                             <TextBlock x:Name="TeamTitle" Style="{StaticResource Heading}"/>
                             <ItemsControl x:Name="Team" ItemTemplate="{StaticResource RowTemplate}"/>
                         </StackPanel>
+                        </Grid>
                     </Grid>
                 </StackPanel>
             </Grid>

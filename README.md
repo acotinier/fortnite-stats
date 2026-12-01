@@ -38,6 +38,8 @@ Fortnite enregistre chacune de tes parties dans un fichier `.replay`, mais le je
 
 ![Détail d'une partie](docs/match.png)
 
+**Pensée pour le plein écran.** Quand la fenêtre est large, les pages passent sur plusieurs colonnes : dans une partie, la carte, tes chiffres, ton équipe et le déroulé tiennent sur un seul écran.
+
 **Des nouvelles parties sans relancer l'app.** Le bouton **Chercher de nouvelles parties** (ou F5) lit les replays enregistrés depuis l'ouverture de l'app.
 
 **Un historique qui ne s'efface pas.** Fortnite supprime les anciens replays au fil des parties. L'app garde chaque partie lue, même quand son fichier a disparu.
