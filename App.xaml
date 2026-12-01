@@ -16,6 +16,7 @@
         <SolidColorBrush x:Key="Gold" Color="#FFC83D"/>
         <SolidColorBrush x:Key="Hurt" Color="#FF6B8B"/>
         <SolidColorBrush x:Key="Loot" Color="#46E0C2"/>
+        <SolidColorBrush x:Key="LootDark" Color="#2C7F72"/>
         <SolidColorBrush x:Key="Dim" Color="#5A4F8C"/>
 
         <FontFamily x:Key="Display">pack://application:,,,/Fonts/#Barlow Condensed</FontFamily>
@@ -67,6 +68,27 @@
                 <TextBlock Grid.Column="2" Text="{Binding Value}" HorizontalAlignment="Right" FontWeight="Medium"/>
             </Grid>
         </DataTemplate>
+
+        <!-- Petit bouton rond, pour régler l'objectif -->
+        <Style x:Key="Step" TargetType="Button">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="B" Width="32" Height="32" CornerRadius="16" Background="{StaticResource Raised}" BorderThickness="1" BorderBrush="Transparent">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-2,0,0"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#332B5E"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{StaticResource Storm}"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- Interrupteur du mode coffres -->
         <Style x:Key="Switch" TargetType="ToggleButton">

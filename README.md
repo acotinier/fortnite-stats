@@ -13,17 +13,18 @@ Fortnite enregistre chacune de tes parties dans un fichier `.replay`, mais le je
 
 ## Ce que l'app affiche
 
-**Ta forme dans le temps.** Chaque partie reçoit une note sur 100 qui mélange ta place, tes éliminations, tes assistances, tes dégâts et tes coffres, chacun comparé à tes autres parties. Une courbe suit cette note avec sa moyenne sur 5 parties, et dessous, une case par critère et par partie montre d'un coup d'œil ce qui a marché : plus la case est claire, meilleure est la partie sur ce critère. Survoler une partie affiche ses chiffres, un clic l'ouvre.
+**Ta forme dans le temps.** Chaque partie reçoit une note sur 100 qui mélange ta place, tes éliminations, tes assistances, tes dégâts et tes coffres, chacun comparé à tes autres parties. Une courbe suit cette note avec sa moyenne sur 5 parties. Dessous, le tableau de tes 12 dernières parties donne place, éliminations, assistances, dégâts, coffres et note, chaque chiffre coloré par rapport à toutes tes parties : plus la case est claire, mieux c'est. Un clic sur un point ou une ligne ouvre la partie.
 
 **Le mode coffres.** Un interrupteur en haut à gauche met les coffres au premier plan, à la manière de [fortnite-chest-counter](https://github.com/Jose-AE/fortnite-chest-counter) :
 
+- ta session du jour : un anneau qui se remplit vers ton objectif de coffres (réglable, 50 par défaut), le détail partie par partie (ouverts, cassés, coéquipiers) et ton rythme ;
 - un grand compteur de tous tes coffres, ouverts ou cassés, avec ceux de ton équipe et la chance d'obtenir le jeton de la boutique (1 sur 137 500 par coffre) ;
 - la carte de toutes tes fouilles, pour voir où tu reviens le plus ;
-- les coffres par jour, ceux d'aujourd'hui, ta dernière partie comparée à ta moyenne, et tes records (meilleure partie, meilleure journée, meilleur rythme, premier coffre moyen) ;
+- les coffres par jour, en clair les jours où l'objectif est atteint, et tes records (meilleure partie, meilleure journée, meilleur rythme, premier coffre moyen) ;
 - dans chaque partie, les coffres numérotés sur la carte dans l'ordre de fouille, et le déroulé qui mêle fouilles et combats ;
 - la note et la courbe donnent alors plus de poids aux coffres.
 
-Le choix est gardé d'un lancement à l'autre.
+Le mode et l'objectif sont gardés d'un lancement à l'autre.
 
 **Le détail de chaque partie.**
 

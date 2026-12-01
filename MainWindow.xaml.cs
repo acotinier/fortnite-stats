@@ -16,12 +16,16 @@ public record Figure(string Label, string Value, string Note = "", Brush? NoteBr
 public record OverviewItem;
 public record MatchItem(Match Match, string Day, string PlaceText, Brush PlaceBrush, string Mode, string Sub, double Opacity);
 public record BarRow(string Name, string Value, GridLength Bar, GridLength Rest, Brush Brush, string? Tip = null);
+public record Cell(string Text, Brush Back, Brush Fore);
+public record TableRow(Match Match, string When, string Mode, Cell[] Cells, string Score, GridLength Bar, GridLength Rest, Brush BarBrush);
+public record SessionRow(Match Match, string Name, GridLength Opened, GridLength Broken, GridLength Team, GridLength Rest, string Mine, string TeamText, string Tip);
 public record Line(string Time, Brush Fill, Brush Stroke, string Action, string Who, string Tag, string Detail);
 
 /// Réglages gardés d'un lancement à l'autre.
 public class Settings
 {
     public bool ChestMode { get; set; }
+    public int ChestGoal { get; set; } = 50;   // objectif de coffres par jour
 
     static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FortniteStats", "settings.json");
@@ -214,14 +218,12 @@ public partial class MainWindow : Window
 
         var shown = Math.Min(all.Count, FormChart.MaxMatches);
         FormCaption.Text = all.Count == 0 ? "Aucune partie complète pour l'instant."
-            : (shown < all.Count ? $"Tes {shown} dernières parties complètes" : $"Tes {all.Count} parties complètes")
-              + ", de la plus ancienne à la plus récente. "
-              + (Chests ? "La courbe compte tes coffres. Dessous, chaque critère est coloré par rapport à tes autres parties."
-                        : "La note sur 100 mélange place, éliminations, assistances, dégâts et coffres, chacun comparé à tes autres parties. Dessous, le détail critère par critère.")
-              + " Survole une partie pour ses chiffres, clique pour l'ouvrir.";
+            : (Chests ? "La courbe compte tes coffres" : "La courbe suit ta note sur 100, qui mélange place, éliminations, assistances, dégâts et coffres")
+              + $", sur {(shown < all.Count ? $"tes {shown} dernières parties" : $"tes {all.Count} parties")}. Survole un point pour ses chiffres, clique pour ouvrir la partie.";
         Form.Set(all, Chests);
         LegendDot.Fill = Chests ? Res("Loot") : Res("Fg");
         LegendDotText.Text = Chests ? "Coffres d'une partie" : "Note d'une partie";
+        ShowRecent(all);
 
         var deaths = all.Count(m => m.Placement != 1);
         var wins = all.Count(m => m.Placement == 1);
@@ -290,16 +292,13 @@ public partial class MainWindow : Window
         ChestTotalSub.Text = $"{Format.N(all.Sum(m => m.ChestsOpened))} ouverts, {Format.N(all.Sum(m => m.ChestsBroken))} cassés, en {Format.Plural(all.Count, "partie", "parties")}";
 
         double Chance(int n) => 1 - Math.Pow(1 - 1 / TokenOdds, n);
-        var today = all.Where(m => m.Date.Date == DateTime.Today).ToList();
-        var last = all.FirstOrDefault();
         ChestFigures.ItemsSource = new Figure[]
         {
             Trend(all, "coffres par partie", m => m.MyChests, v => Format.D(v)),
             new("avec ton équipe", Format.N(mine + team), withTeam > 0 ? $"{Format.N(team)} par tes coéquipiers" : "aucune partie en équipe"),
-            new("aujourd'hui", $"{today.Sum(m => m.MyChests)}", today.Count > 0 ? Format.Plural(today.Count, "partie", "parties") : "pas encore joué"),
-            last is null ? new("dernière partie", "—") : Fig("dernière partie", $"{last.MyChests}", last.MyChests, all.Average(m => m.MyChests), v => Format.D(v)),
             new("chance du jeton", Chance(mine).ToString("P2", Format.Fr), $"{Chance(mine + team):P2} avec l'équipe · 1 sur 137 500 par coffre"),
         };
+        ShowSession(all);
 
         // Carte de toutes les fouilles. Sans île calée pour la saison, les coffres s'affichent sur le quadrillage.
         var onIsland = all.Where(m => m.Build?.StartsWith("++Fortnite+Release-43.") == true).ToList();
@@ -309,9 +308,17 @@ public partial class MainWindow : Window
             + (onIsland.Count > 0 && onIsland.Count < all.Count ? " jouées sur l'île actuelle" : "") + ". Plus c'est lumineux, plus tu y reviens.";
 
         var days = all.GroupBy(m => m.Date.Date).OrderByDescending(g => g.Key).Take(10).ToList();
-        ChestDays.ItemsSource = Bars(days.Select(g => (Format.Day(g.Key), (double)g.Sum(m => m.MyChests),
-            $"{g.Sum(m => m.MyChests)}  ·  {Format.D(g.Average(m => m.MyChests))}/partie",
-            (string?)$"{Format.Plural(g.Count(), "partie", "parties")}, {g.Sum(m => m.ChestsOpened)} ouverts, {g.Sum(m => m.ChestsBroken)} cassés, {g.Sum(m => m.TeamChests)} par l'équipe")), Res("Loot"));
+        // Les jours où l'objectif est atteint ressortent en clair.
+        var dayMax = days.Count > 0 ? Math.Max(1, days.Max(g => g.Sum(m => m.MyChests))) : 1;
+        ChestDays.ItemsSource = days.Select(g =>
+        {
+            var n = g.Sum(m => m.MyChests);
+            return new BarRow(Format.Day(g.Key), $"{n}  ·  {Format.D(g.Average(m => m.MyChests))}/partie",
+                new GridLength(n, GridUnitType.Star), new GridLength(dayMax - n + 0.001, GridUnitType.Star),
+                n >= _settings.ChestGoal ? Res("Loot") : Res("LootDark"),
+                $"{Format.Plural(g.Count(), "partie", "parties")}, {g.Sum(m => m.ChestsOpened)} ouverts, {g.Sum(m => m.ChestsBroken)} cassés, {g.Sum(m => m.TeamChests)} par l'équipe");
+        }).ToList();
+        DaysCaption.Text = $"Tes coffres jour par jour, et la moyenne par partie. En clair, les jours où tu as atteint ton objectif de {_settings.ChestGoal}.";
 
         var records = new List<Figure>();
         var top = all.MaxBy(m => m.MyChests);
@@ -326,6 +333,87 @@ public partial class MainWindow : Window
         foreach (var m in all.AsEnumerable().Reverse()) { run = m.MyChests >= 10 ? run + 1 : 0; streak = Math.Max(streak, run); }
         records.Add(new("Parties d'affilée à 10 coffres ou plus", $"{streak}"));
         ChestRecords.ItemsSource = records;
+    }
+
+    /// Session : les parties du dernier jour joué, vers l'objectif du jour.
+    void ShowSession(List<Match> all)
+    {
+        var goal = _settings.ChestGoal;
+        GoalText.Text = $"Objectif : {goal} coffres par jour";
+        var lastDay = all.FirstOrDefault()?.Date.Date;
+        var session = all.Where(m => m.Date.Date == lastDay).OrderBy(m => m.Date).ToList();
+        var count = session.Sum(m => m.MyChests);
+        var isToday = lastDay == DateTime.Today;
+        SessionTitle.Text = isToday || lastDay is null ? "Ta session du jour" : $"Ta dernière session, {Format.Day(lastDay.Value).ToLower(Format.Fr)}";
+        SessionCaption.Text = "Le compteur repart de zéro chaque jour. Règle ton objectif sous l'anneau et suis-le partie après partie.";
+        SessionCount.Text = $"{count}";
+        SessionGoalText.Text = count >= goal ? "objectif atteint !" : $"sur {goal}, encore {goal - count}";
+        GoalRing.Value = (double)count / goal;
+
+        var max = session.Count > 0 ? Math.Max(1, session.Max(m => m.MyChests + m.TeamChests)) : 1;
+        SessionMatches.ItemsSource = session.Select((m, i) => new SessionRow(m, $"Partie {i + 1}  ·  {m.Date:HH:mm}",
+            new GridLength(m.ChestsOpened, GridUnitType.Star), new GridLength(m.ChestsBroken, GridUnitType.Star),
+            new GridLength(m.TeamChests, GridUnitType.Star), new GridLength(max - m.MyChests - m.TeamChests + 0.001, GridUnitType.Star),
+            $"{m.MyChests}", m.Team.Count > 0 ? $" + {m.TeamChests} équipe" : "",
+            $"{Format.Mode(m.Playlist)}, {Format.Place(m).ToLower(Format.Fr)}\n{m.ChestsOpened} ouverts, {m.ChestsBroken} cassés"
+                + (m.Team.Count > 0 ? $", {m.TeamChests} par l'équipe" : "") + "\nClique pour ouvrir la partie.")).ToList();
+        SessionEmpty.Text = session.Count == 0 ? "Aucune partie pour l'instant." : "";
+
+        var avg = all.Count > 0 ? all.Average(m => m.MyChests) : 0;
+        var minutes = session.Sum(m => (m.DeathT ?? m.DurationMs / 1000.0) / 60);
+        var last = session.LastOrDefault();
+        var days = all.GroupBy(m => m.Date.Date).ToList();
+        string D1(double v) => Format.D(v);
+        SessionFigures.ItemsSource = new Figure[]
+        {
+            session.Count == 0 ? new("par partie, cette session", "—") : Fig("par partie, cette session", D1(session.Average(m => m.MyChests)), session.Average(m => m.MyChests), avg, D1),
+            new("coffres par minute en jeu", minutes > 1 ? D1(count / minutes) : "—", "sur la session"),
+            last is null ? new("dernière partie", "—") : Fig("dernière partie", $"{last.MyChests}", last.MyChests, avg, D1),
+            new("jours à l'objectif", $"{days.Count(g => g.Sum(m => m.MyChests) >= goal)}", $"sur {Format.Plural(days.Count, "jour joué", "jours joués")}"),
+        };
+    }
+
+    void OnGoalDown(object sender, RoutedEventArgs e) => SetGoal(_settings.ChestGoal - 5);
+    void OnGoalUp(object sender, RoutedEventArgs e) => SetGoal(_settings.ChestGoal + 5);
+    void SetGoal(int goal)
+    {
+        _settings.ChestGoal = Math.Clamp(goal, 5, 500);
+        _settings.Save();
+        ShowChestCounter(_complete);
+    }
+
+    void OnSessionClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is SessionRow row) Open(row.Match);
+    }
+
+    void OnRecentClick(object sender, MouseButtonEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is TableRow row) Open(row.Match);
+    }
+
+    /// Tableau des dernières parties : chaque chiffre coloré par rapport à tes autres parties, du violet sombre au lilas clair.
+    void ShowRecent(List<Match> all)
+    {
+        const int Count = 12;
+        Brush night = Res("Night"), fg = Res("Fg"), gold = Res("Gold");
+        Recent.ItemsSource = all.Take(Count).Select(m =>
+        {
+            var (notes, score) = _rates[m];
+            Cell C(int i, string text) => i == 0 && m.Placement == 1 ? new(text, gold, night)
+                : new(text, FormChart.Ramp(notes[i]), notes[i] > 0.55 ? night : fg);
+            return new TableRow(m,
+                Format.Cap(m.Date.ToString("ddd d", Format.Fr)) + $"  ·  {m.Date:HH:mm}",
+                Format.Mode(m.Playlist),
+                [C(0, $"#{m.Placement}"), C(1, $"{m.Kills}"), C(2, $"{m.Assists}"), C(3, Format.N(m.DamageToPlayers)), C(4, $"{m.MyChests}")],
+                $"{score:0}", new GridLength(score + 0.001, GridUnitType.Star), new GridLength(100 - score + 0.001, GridUnitType.Star),
+                Chests ? Res("Loot") : Res("Storm"));
+        }).ToList();
+        ChestsHeader.Foreground = Chests ? Res("Loot") : Res("Muted");
+        ChestsHeader.FontWeight = Chests ? FontWeights.SemiBold : FontWeights.Normal;
+        RecentHint.Text = all.Count == 0 ? ""
+            : $"Tes {Math.Min(Count, all.Count)} dernières parties. Chaque chiffre est coloré par rapport à toutes tes parties : plus la case est claire, mieux c'est. Les victoires sont en or."
+              + (Chests ? " En mode coffres, la note donne plus de poids aux coffres." : "") + " Clique sur une ligne pour ouvrir la partie.";
     }
 
     List<BarRow> Bars(IEnumerable<(string Name, double V, string Text, string? Tip)> rows, Brush brush)

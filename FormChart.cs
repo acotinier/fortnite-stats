@@ -51,7 +51,12 @@ public static class Perf
 public class FormChart : FrameworkElement
 {
     public const int MaxMatches = 60;
-    const double LabelW = 76, CurveH = 150, Gap = 26, RowH = 22, RowGap = 4, AxisH = 26;
+    const double LabelW = 76, RowH = 22, RowGap = 4, AxisH = 26;
+
+    /// Courbe seule, sans la grille de critères : le tableau des parties prend le relais.
+    public bool Compact { get; set; }
+    double CurveH => Compact ? 120 : 150;
+    double Gap => Compact ? 4 : 26;
 
     List<Match> _matches = [];
     Dictionary<Match, (double[] Notes, double Score)> _rates = [];
@@ -80,7 +85,7 @@ public class FormChart : FrameworkElement
     }
 
     // En mode coffres, les coffres passent en tête.
-    Criterion[] Rows => _chests ? [Perf.Criteria[4], .. Perf.Criteria[..4]] : Perf.Criteria;
+    Criterion[] Rows => Compact ? [] : _chests ? [Perf.Criteria[4], .. Perf.Criteria[..4]] : Perf.Criteria;
     int IndexOf(Criterion c) => Array.IndexOf(Perf.Criteria, c);
 
     static Brush B(string hex, double a = 1) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)) { Opacity = a }; b.Freeze(); return b; }
@@ -235,4 +240,34 @@ public class FormChart : FrameworkElement
     }
 
     protected override void OnRenderSizeChanged(SizeChangedInfo info) { base.OnRenderSizeChanged(info); InvalidateVisual(); }
+}
+
+/// Anneau de progression vers l'objectif du jour.
+public class Ring : FrameworkElement
+{
+    double _value;
+    public double Value { get => _value; set { _value = Math.Clamp(value, 0, 1); InvalidateVisual(); } }
+
+    static readonly Pen Track = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(0x2A, 0x23, 0x50)), 18));
+    static readonly Pen Fill = Freeze(new Pen(new SolidColorBrush(Color.FromRgb(0x46, 0xE0, 0xC2)), 18) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round });
+    static Pen Freeze(Pen p) { p.Freeze(); return p; }
+
+    protected override void OnRender(DrawingContext dc)
+    {
+        var c = new Point(ActualWidth / 2, ActualHeight / 2);
+        var r = Math.Min(ActualWidth, ActualHeight) / 2 - 10;
+        if (r <= 0) return;
+        dc.DrawEllipse(null, Track, c, r, r);
+        if (_value <= 0) return;
+        if (_value >= 1) { dc.DrawEllipse(null, Fill, c, r, r); return; }
+        var a = _value * 2 * Math.PI;
+        var geo = new StreamGeometry();
+        using (var g = geo.Open())
+        {
+            g.BeginFigure(new Point(c.X, c.Y - r), false, false);
+            g.ArcTo(new Point(c.X + r * Math.Sin(a), c.Y - r * Math.Cos(a)), new Size(r, r), 0, a > Math.PI, SweepDirection.Clockwise, true, false);
+        }
+        geo.Freeze();
+        dc.DrawGeometry(null, Fill, geo);
+    }
 }

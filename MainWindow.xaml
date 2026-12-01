@@ -70,6 +70,78 @@
 
                     <!-- Mode coffres : le compteur passe en tête -->
                     <StackPanel x:Name="ChestHero" Visibility="Collapsed" Margin="0,0,0,48">
+                        <!-- La session : les coffres du jour, vers un objectif -->
+                        <TextBlock x:Name="SessionTitle" Style="{StaticResource Heading}" FontSize="32" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="SessionCaption" Style="{StaticResource Label}" Margin="0,0,0,18" TextWrapping="Wrap"/>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="250"/>
+                                <ColumnDefinition Width="56"/>
+                                <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <Grid Width="240" Height="240">
+                                    <local:Ring x:Name="GoalRing"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="SessionCount" FontFamily="{StaticResource Display}" FontWeight="ExtraBold" FontStyle="Italic"
+                                                   FontSize="84" LineHeight="80" LineStackingStrategy="BlockLineHeight" Foreground="{StaticResource Loot}" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="SessionGoalText" Style="{StaticResource Label}" FontSize="16" HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,10,0,0">
+                                    <Button Content="−" Style="{StaticResource Step}" Click="OnGoalDown" ToolTip="Baisser l'objectif de 5"/>
+                                    <TextBlock x:Name="GoalText" Style="{StaticResource Label}" Margin="12,0" VerticalAlignment="Center"/>
+                                    <Button Content="+" Style="{StaticResource Step}" Click="OnGoalUp" ToolTip="Monter l'objectif de 5"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <TextBlock Text="Partie après partie" Style="{StaticResource Heading}"/>
+                                <ItemsControl x:Name="SessionMatches">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid Margin="0,0,0,10" Background="Transparent" Cursor="Hand" ToolTip="{Binding Tip}" MouseLeftButtonUp="OnSessionClick">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="140"/>
+                                                    <ColumnDefinition/>
+                                                    <ColumnDefinition Width="Auto" MinWidth="120"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" Foreground="{StaticResource Muted}"/>
+                                                <Grid Grid.Column="1" Height="16" Margin="0,0,12,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="{Binding Opened}"/>
+                                                        <ColumnDefinition Width="{Binding Broken}"/>
+                                                        <ColumnDefinition Width="{Binding Team}"/>
+                                                        <ColumnDefinition Width="{Binding Rest}"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Background="{StaticResource Loot}" CornerRadius="4,0,0,4"/>
+                                                    <Border Grid.Column="1" Background="{StaticResource Night}" BorderBrush="{StaticResource Loot}" BorderThickness="2"/>
+                                                    <Border Grid.Column="2" Background="{StaticResource LootDark}" CornerRadius="0,4,4,0"/>
+                                                </Grid>
+                                                <TextBlock Grid.Column="2" FontWeight="Medium">
+                                                    <Run Text="{Binding Mine, Mode=OneWay}"/>
+                                                    <Run Text="{Binding TeamText, Mode=OneWay}" Foreground="{StaticResource Muted}"/>
+                                                </TextBlock>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="SessionEmpty" Style="{StaticResource Label}" TextWrapping="Wrap"/>
+                                <WrapPanel Margin="140,4,0,0">
+                                    <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Fill="{StaticResource Loot}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Ouverts" Style="{StaticResource Label}" Margin="0,0,18,0"/>
+                                    <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Stroke="{StaticResource Loot}" StrokeThickness="2" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Cassés" Style="{StaticResource Label}" Margin="0,0,18,0"/>
+                                    <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Fill="{StaticResource LootDark}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Coéquipiers" Style="{StaticResource Label}"/>
+                                </WrapPanel>
+                            </StackPanel>
+                        </Grid>
+                        <ItemsControl x:Name="SessionFigures" ItemTemplate="{StaticResource FigureTemplate}" Margin="0,0,0,40">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+
                         <TextBlock Text="Compteur de coffres" Style="{StaticResource Heading}" FontSize="32" Margin="0,0,0,4"/>
                         <TextBlock x:Name="ChestCaption" Style="{StaticResource Label}" Margin="0,0,0,8" TextWrapping="Wrap"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
@@ -82,7 +154,7 @@
                         </StackPanel>
                         <ItemsControl x:Name="ChestFigures" ItemTemplate="{StaticResource FigureTemplate}" Margin="0,0,0,24">
                             <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate><UniformGrid Columns="5"/></ItemsPanelTemplate>
+                                <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                         </ItemsControl>
                         <Grid>
@@ -100,7 +172,7 @@
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="Par jour" Style="{StaticResource Heading}" Margin="0,0,0,2"/>
-                                <TextBlock Text="Coffres ouverts ou cassés, et la moyenne par partie ce jour-là." Style="{StaticResource Label}" Margin="0,0,0,16" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="DaysCaption" Style="{StaticResource Label}" Margin="0,0,0,16" TextWrapping="Wrap"/>
                                 <ItemsControl x:Name="ChestDays" ItemTemplate="{StaticResource BarTemplate}" Margin="0,0,0,30"/>
                                 <TextBlock Text="Records de fouille" Style="{StaticResource Heading}"/>
                                 <ItemsControl x:Name="ChestRecords" ItemTemplate="{StaticResource RowTemplate}"/>
@@ -110,26 +182,82 @@
 
                     <TextBlock Text="Ta forme, partie après partie" Style="{StaticResource Heading}" FontSize="32" Margin="0,0,0,4"/>
                     <TextBlock x:Name="FormCaption" Style="{StaticResource Label}" Margin="0,0,0,22" TextWrapping="Wrap"/>
-                    <local:FormChart x:Name="Form"/>
-                    <WrapPanel Margin="76,4,0,40">
+                    <local:FormChart x:Name="Form" Compact="True"/>
+                    <WrapPanel Margin="76,0,0,26">
                         <Ellipse x:Name="LegendDot" Width="9" Height="9" Fill="{StaticResource Fg}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                         <TextBlock x:Name="LegendDotText" Style="{StaticResource Label}" Margin="0,0,18,0"/>
                         <Rectangle Width="18" Height="3" RadiusX="1.5" RadiusY="1.5" Fill="{StaticResource Storm}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                         <TextBlock Text="Moyenne sur 5 parties" Style="{StaticResource Label}" Margin="0,0,18,0"/>
                         <Rectangle Width="18" Height="1" Stroke="{StaticResource Muted}" StrokeDashArray="3 3" Margin="0,0,6,0" VerticalAlignment="Center"/>
                         <TextBlock Text="Ta moyenne" Style="{StaticResource Label}" Margin="0,0,18,0"/>
-                        <Rectangle Width="54" Height="10" RadiusX="2" RadiusY="2" Margin="0,0,6,0" VerticalAlignment="Center">
-                            <Rectangle.Fill>
-                                <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                    <GradientStop Color="#2A2350" Offset="0"/>
-                                    <GradientStop Color="#C9B0FF" Offset="1"/>
-                                </LinearGradientBrush>
-                            </Rectangle.Fill>
-                        </Rectangle>
-                        <TextBlock Text="De ta pire à ta meilleure partie" Style="{StaticResource Label}" Margin="0,0,18,0"/>
-                        <Rectangle Width="10" Height="10" RadiusX="2" RadiusY="2" Fill="{StaticResource Gold}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                        <Ellipse Width="9" Height="9" Fill="{StaticResource Gold}" Margin="0,0,6,0" VerticalAlignment="Center"/>
                         <TextBlock Text="Victoire" Style="{StaticResource Label}"/>
                     </WrapPanel>
+
+                    <!-- Les dernières parties : chaque chiffre coloré par rapport à tes autres parties -->
+                    <Grid Margin="0,0,0,4" TextElement.Foreground="{StaticResource Muted}" TextElement.FontSize="13">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="82"/><ColumnDefinition Width="82"/>
+                            <ColumnDefinition Width="82"/><ColumnDefinition Width="92"/><ColumnDefinition Width="82"/><ColumnDefinition Width="200"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="Quand" Margin="12,0"/>
+                        <TextBlock Grid.Column="1" Text="Mode"/>
+                        <TextBlock Grid.Column="2" Text="Place" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="3" Text="Élims" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="4" Text="Assists" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="5" Text="Dégâts" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="ChestsHeader" Grid.Column="6" Text="Coffres" HorizontalAlignment="Center"/>
+                        <TextBlock Grid.Column="7" Text="Note" Margin="4,0"/>
+                    </Grid>
+                    <ItemsControl x:Name="Recent">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border x:Name="R" Background="{StaticResource Panel}" CornerRadius="8" Margin="0,0,0,4" Height="40" Cursor="Hand"
+                                        MouseLeftButtonUp="OnRecentClick" ToolTip="Ouvrir la partie">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150"/><ColumnDefinition/><ColumnDefinition Width="82"/><ColumnDefinition Width="82"/>
+                                            <ColumnDefinition Width="82"/><ColumnDefinition Width="92"/><ColumnDefinition Width="82"/><ColumnDefinition Width="200"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.Resources>
+                                            <Style TargetType="Border" x:Key="Pill">
+                                                <Setter Property="CornerRadius" Value="6"/>
+                                                <Setter Property="Margin" Value="6,0"/>
+                                                <Setter Property="Height" Value="28"/>
+                                            </Style>
+                                        </Grid.Resources>
+                                        <TextBlock Text="{Binding When}" Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding Mode}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        <Border Grid.Column="2" Style="{StaticResource Pill}" Background="{Binding Cells[0].Back}"><TextBlock Text="{Binding Cells[0].Text}" Foreground="{Binding Cells[0].Fore}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                                        <Border Grid.Column="3" Style="{StaticResource Pill}" Background="{Binding Cells[1].Back}"><TextBlock Text="{Binding Cells[1].Text}" Foreground="{Binding Cells[1].Fore}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                                        <Border Grid.Column="4" Style="{StaticResource Pill}" Background="{Binding Cells[2].Back}"><TextBlock Text="{Binding Cells[2].Text}" Foreground="{Binding Cells[2].Fore}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                                        <Border Grid.Column="5" Style="{StaticResource Pill}" Background="{Binding Cells[3].Back}"><TextBlock Text="{Binding Cells[3].Text}" Foreground="{Binding Cells[3].Fore}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                                        <Border Grid.Column="6" Style="{StaticResource Pill}" Background="{Binding Cells[4].Back}"><TextBlock Text="{Binding Cells[4].Text}" Foreground="{Binding Cells[4].Fore}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
+                                        <DockPanel Grid.Column="7" Margin="4,0,12,0">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Score}" FontFamily="{StaticResource Display}" FontWeight="Bold" FontSize="22"
+                                                       Width="34" TextAlignment="Right" VerticalAlignment="Center"/>
+                                            <Grid Height="8" Margin="0,0,8,0">
+                                                <Border Background="{StaticResource Raised}" CornerRadius="4"/>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="{Binding Bar}"/>
+                                                        <ColumnDefinition Width="{Binding Rest}"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Background="{Binding BarBrush}" CornerRadius="4"/>
+                                                </Grid>
+                                            </Grid>
+                                        </DockPanel>
+                                    </Grid>
+                                </Border>
+                                <DataTemplate.Triggers>
+                                    <Trigger SourceName="R" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="R" Property="Background" Value="{StaticResource Raised}"/>
+                                    </Trigger>
+                                </DataTemplate.Triggers>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock x:Name="RecentHint" Style="{StaticResource Label}" Foreground="{StaticResource Faint}" FontSize="13" Margin="0,8,0,44" TextWrapping="Wrap"/>
 
                     <!-- Chiffres clés, rangés par thème -->
                     <Grid Margin="0,0,0,30">
