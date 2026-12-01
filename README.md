@@ -17,7 +17,9 @@ Fortnite enregistre chacune de tes parties dans un fichier `.replay`, mais le je
 
 **Ta forme dans le temps.** Chaque partie reçoit une note sur 100 : ta place compte pour 30 %, tes éliminations, tes dégâts et tes coffres pour 20 % chacun, tes assistances pour 10 %, chaque critère comparé à tes autres parties. Une courbe suit cette note avec sa moyenne sur 5 parties. Dessous, le tableau de tes 12 dernières parties colore chaque chiffre par rapport à toutes tes parties : plus la case est claire, mieux c'est. Suivent tes armes les plus efficaces, tes records et tes résultats par mode.
 
-**Tes coéquipiers.** Les joueurs avec qui tu joues le plus : nombre de parties ensemble en duo, trio ou escouade, part de victoires et de tops 10, place moyenne, ses éliminations par partie, coffres de l'équipe par partie et ta note moyenne avec chacun.
+**Tes coéquipiers.** Les joueurs avec qui tu joues le plus : nombre de parties ensemble en duo, trio ou escouade, part de victoires et de tops 10, place moyenne, ses éliminations par partie, coffres de l'équipe par partie et ta note moyenne avec chacun. Survoler un joueur affiche le détail.
+
+![Tes coéquipiers](docs/mates.png)
 
 **La page Coffres**, à la manière de [fortnite-chest-counter](https://github.com/Jose-AE/fortnite-chest-counter) :
 
@@ -44,6 +46,8 @@ Fortnite enregistre chacune de tes parties dans un fichier `.replay`, mais le je
 
 **Des nouvelles parties sans relancer l'app.** Le bouton **Chercher de nouvelles parties** (ou F5) lit les replays enregistrés depuis l'ouverture de l'app.
 
+**Toujours à jour.** Au démarrage, l'app regarde si une version plus récente est sortie. Si oui, un encart apparaît en bas à gauche : **Mettre à jour** télécharge la nouvelle version, remplace l'exe et relance l'app, sans toucher à ton historique.
+
 **Un historique qui ne s'efface pas.** Fortnite supprime les anciens replays au fil des parties. L'app garde chaque partie lue, même quand son fichier a disparu.
 
 <p align="center">
@@ -65,7 +69,10 @@ Au premier lancement, l'app lit tous tes replays (environ 10 secondes pour 40 pa
 
 Tout se passe sur ton ordinateur. L'app lit les replays dans `%LOCALAPPDATA%\FortniteGame\Saved\Demos` et range son historique dans `%LOCALAPPDATA%\FortniteStats`. Supprimer ce dossier remet l'app à zéro.
 
-Le seul accès à internet sert à télécharger une fois l'image de l'île depuis [fortnite-api.com](https://fortnite-api.com). Sans connexion, la carte s'affiche sur un simple quadrillage.
+L'app n'accède à internet que pour deux choses, sans rien envoyer qui te concerne :
+
+- télécharger une fois l'image de l'île depuis [fortnite-api.com](https://fortnite-api.com) ; sans connexion, la carte s'affiche sur un simple quadrillage ;
+- demander à GitHub, à chaque lancement, le numéro de la dernière version, puis télécharger la mise à jour si tu cliques sur **Mettre à jour**.
 
 ## Limites connues
 
@@ -88,7 +95,7 @@ Le résultat est un `.exe` autonome dans `dist/`. Depuis Linux ou macOS, ajoute 
 dist/FortniteStats.exe --anonymize --shot capture.png <élément de la liste> <hauteur de fenêtre>
 ```
 
-L'élément 0 est la vue d'ensemble, 1 la page Coffres, les suivants les parties. Ajoute `--chests` pour filtrer une partie sur ses coffres, `--loading` pour l'écran de chargement.
+L'élément 0 est la vue d'ensemble, 1 la page Coffres, les suivants les parties. Options : `--wide` pour une fenêtre agrandie, `--scroll=<pixels>` pour descendre dans la page, `--chests` pour filtrer une partie sur ses coffres, `--loading` pour l'écran de chargement.
 
 ## Crédits
 

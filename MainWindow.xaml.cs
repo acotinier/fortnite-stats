@@ -88,8 +88,12 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => DarkTitleBar();
         Loaded += async (_, _) =>
         {
+            Updater.Cleanup();
+            VersionText.Text = $"Version {Updater.CurrentText}";
+            if (Environment.GetCommandLineArgs().Contains("--update-now")) { await UpdateNow(); return; }
             _ = MapView.EnsureIsland().ContinueWith(_ => Dispatcher.Invoke(() => { Map.InvalidateVisual(); ChestMap.InvalidateVisual(); }));
             await Load();
+            if (!Environment.GetCommandLineArgs().Contains("--shot")) _ = CheckUpdate();
             await Screenshot();
         };
     }
@@ -150,6 +154,47 @@ public partial class MainWindow : Window
     }
 
     async void OnRefresh(object sender, RoutedEventArgs e) => await Load();
+
+    // ---------- Mises à jour ----------
+
+    Updater.Release? _update;
+
+    async Task CheckUpdate()
+    {
+        try
+        {
+            _update = await Updater.Check();
+            if (_update is null) { VersionText.Text = $"Version {Updater.CurrentText}, à jour"; return; }
+            UpdateTitle.Text = $"Version {_update.Version.ToString(3)} disponible";
+            UpdateBanner.Visibility = Visibility.Visible;
+        }
+        catch (Exception) { }   // hors ligne ou GitHub injoignable : nouvel essai au prochain lancement
+    }
+
+    async void OnUpdate(object sender, RoutedEventArgs e)
+    {
+        if (_update is null) return;
+        UpdateButton.IsEnabled = false;
+        try
+        {
+            await Updater.Install(_update, new Progress<double>(p => UpdateText.Text = $"Téléchargement de la mise à jour : {p:P0}"));
+            Application.Current.Shutdown();
+        }
+        catch (Exception ex)
+        {
+            UpdateText.Text = $"Mise à jour impossible : {ex.Message} Télécharge-la depuis la page des nouveautés.";
+            UpdateButton.IsEnabled = true;
+        }
+    }
+
+    void OnUpdateNotes(object sender, RoutedEventArgs e) { if (_update is not null) Updater.OpenPage(_update.Page); }
+
+    // Test de bout en bout : FortniteStats.exe --update-now installe la dernière release si elle est plus récente, puis quitte.
+    async Task UpdateNow()
+    {
+        try { if (await Updater.Check() is { } release) await Updater.Install(release, new Progress<double>()); }
+        finally { Application.Current.Shutdown(); }
+    }
 
     // ---------- Navigation ----------
 
@@ -653,6 +698,7 @@ public partial class MainWindow : Window
         if (args.Length >= 4) Nav.SelectedIndex = int.Parse(args[3]);
         if (args.Length >= 5) Height = int.Parse(args[4]);
         if (all.Contains("--wide")) { WindowState = WindowState.Maximized; await Task.Delay(300); }
+        if (all.FirstOrDefault(a => a.StartsWith("--scroll=")) is { } scroll) { UpdateLayout(); Scroll.ScrollToVerticalOffset(double.Parse(scroll[9..])); }
         if (all.Contains("--loading") && _items.FirstOrDefault(i => i.Match.Complete) is { } sample) ShowProgress(new Library.Step(23, 38, sample.Match));
         await MapView.EnsureIsland();
         Map.InvalidateVisual();

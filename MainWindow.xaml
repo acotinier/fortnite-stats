@@ -34,11 +34,29 @@
                 <TextBlock x:Name="PlayerLevel" Style="{StaticResource Label}"/>
             </StackPanel>
             <StackPanel DockPanel.Dock="Bottom" Margin="22,10,22,16">
+                <!-- Une version plus récente est sortie -->
+                <Border x:Name="UpdateBanner" Visibility="Collapsed" Background="{StaticResource Raised}" BorderBrush="{StaticResource Gold}"
+                        BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock x:Name="UpdateTitle" FontWeight="SemiBold" Foreground="{StaticResource Gold}"/>
+                        <TextBlock x:Name="UpdateText" Style="{StaticResource Hint}" Margin="0,2,0,10"
+                                   Text="Installe-la en un clic : l'app se relance toute seule, ton historique est conservé."/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button x:Name="UpdateButton" Style="{StaticResource Ghost}" Click="OnUpdate">
+                                <TextBlock Text="Mettre à jour" FontWeight="SemiBold"/>
+                            </Button>
+                            <Button Style="{StaticResource Ghost}" Click="OnUpdateNotes" Margin="8,0,0,0">
+                                <TextBlock Text="Nouveautés"/>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
                 <Button x:Name="RefreshButton" Style="{StaticResource Ghost}" Click="OnRefresh" HorizontalAlignment="Left"
                         ToolTip="Lit les replays enregistrés depuis le lancement de l'app (F5)">
                     <TextBlock Text="Chercher de nouvelles parties"/>
                 </Button>
                 <TextBlock x:Name="Status" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                <TextBlock x:Name="VersionText" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
             </StackPanel>
             <ListBox x:Name="Nav" Background="Transparent" Foreground="{StaticResource Fg}" BorderThickness="0" Padding="0,0,0,8"
                      ItemContainerStyle="{StaticResource NavItem}" SelectionChanged="OnNavigate"
