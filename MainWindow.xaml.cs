@@ -294,7 +294,7 @@ public partial class MainWindow : Window
         if (width <= 0) return;
         var wide = width >= 1300;
         // Calé à gauche, le contenu prendrait la largeur de ce qu'il contient : on lui donne celle de la fenêtre.
-        Content.Width = Math.Min(width, wide ? 2400 : 1200);
+        Page.Width = Math.Min(width, wide ? 2400 : 1200);
         var star = new GridLength(1, GridUnitType.Star);
         GridLength Px(double v) => new(v);
 

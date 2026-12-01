@@ -80,7 +80,7 @@ public class ChestReader(ParseMode mode) : FortniteReplayReader.ReplayReader(nul
         if (kind == Kind.None)
             return base.ReceiveProperties(archive, group, channelIndex, out exportGroup, enablePropertyChecksum, netDeltaUpdate);
 
-        exportGroup = null;
+        exportGroup = null!;   // propriétés lues ici : rien à transmettre à la bibliothèque
         if (enablePropertyChecksum) archive.ReadBit();
         bool? searched = null, destroyed = null; uint? pawn = null, owner = null, sprite = null;
         var swung = false;

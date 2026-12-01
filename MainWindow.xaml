@@ -113,7 +113,7 @@
         </DockPanel>
 
         <ScrollViewer x:Name="Scroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" SizeChanged="OnResize">
-            <Grid x:Name="Content" Margin="52,40,52,56" HorizontalAlignment="Left">
+            <Grid x:Name="Page" Margin="52,40,52,56" HorizontalAlignment="Left">
 
                 <!-- ============ Vue d'ensemble ============ -->
                 <StackPanel x:Name="Overview">
