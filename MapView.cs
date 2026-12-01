@@ -53,7 +53,22 @@ public class MapView : FrameworkElement
     readonly List<Marker> _markers = [];
     readonly ToolTip _tip = new() { Placement = PlacementMode.Relative };
 
-    public Match? Match { get => _match; set { _match = value; InvalidateVisual(); } }
+    IReadOnlyList<Spot> _spots = [];
+    bool _chestFocus, _onIsland;
+
+    public Match? Match { get => _match; set { _match = value; _spots = []; InvalidateVisual(); } }
+
+    /// Mode coffres : les coffres sont numérotés dans l'ordre d'ouverture, les combats s'effacent.
+    public bool ChestFocus { get => _chestFocus; set { _chestFocus = value; InvalidateVisual(); } }
+
+    /// Tous les coffres de plusieurs parties sur une même carte ; onIsland : toutes jouées sur l'île calée.
+    public void ShowSpots(IReadOnlyList<Spot> spots, bool onIsland)
+    {
+        _match = null;
+        _spots = spots;
+        _onIsland = onIsland;
+        InvalidateVisual();
+    }
 
     public MapView()
     {
@@ -76,7 +91,7 @@ public class MapView : FrameworkElement
     }
 
     static readonly Brush Night = B("#15112A"), Panel = B("#1D1838"), Fg = B("#F5F2FF"), Gold = B("#FFC83D"),
-        Hurt = B("#FF6B8B"), Loot = B("#46E0C2"), Veil = B("#15112A", 0.18), Storm = B("#4A2499", 0.30);
+        Hurt = B("#FF6B8B"), Loot = B("#46E0C2"), Veil = B("#15112A", 0.18), Swarm = B("#46E0C2", 0.45), Storm = B("#4A2499", 0.30);
     static readonly Pen Grid = P(B("#F5F2FF", 0.05), 1), Zone = P(B("#C9B0FF", 0.55), 1.5), LastZone = P(B("#C9B0FF"), 2.5),
         Halo = P(B("#15112A", 0.75), 6), Trail = P(Fg, 2.5), Ring = P(Night, 2.5), GoldPen = P(Gold, 2.5), HurtPen = P(Hurt, 2.5);
 
@@ -86,13 +101,15 @@ public class MapView : FrameworkElement
         _markers.Clear();
         dc.DrawRectangle(Panel, null, new Rect(0, 0, w, h));
         var m = _match;
-        if (m is null || w < 10) return;
+        if ((m is null && _spots.Count == 0) || w < 10) return;
 
-        var actions = m.Events.Where(e => e.X != 0 || e.Y != 0).ToList();
+        var actions = m?.Events.Where(e => e.X != 0 || e.Y != 0).ToList() ?? [];
+        var path = m?.Path ?? [];
+        var chests = m?.Chests ?? _spots;
         var xs = new List<double>(); var ys = new List<double>();
-        for (int i = 0; i + 1 < m.Path.Length; i += 2) { xs.Add(m.Path[i]); ys.Add(m.Path[i + 1]); }
+        for (int i = 0; i + 1 < path.Length; i += 2) { xs.Add(path[i]); ys.Add(path[i + 1]); }
         foreach (var e in actions) { xs.Add(e.X); ys.Add(e.Y); }
-        foreach (var c in m.Chests) { xs.Add(c.X); ys.Add(c.Y); }
+        foreach (var c in chests) { xs.Add(c.X); ys.Add(c.Y); }
         if (xs.Count == 0) { Empty(dc, w, h); return; }
 
         // Cadre : toute l'action, avec une marge, au moins 250 m de côté.
@@ -102,7 +119,7 @@ public class MapView : FrameworkElement
         Point S(double x, double y) => new(w / 2 + (x - cx) * scale, h / 2 + (y - cy) * scale);   // nord en haut
 
         dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), 14, 14));
-        if (Island is { } island && m.Build?.StartsWith(MapBuild) == true)
+        if (Island is { } island && (m is null ? _onIsland : m.Build?.StartsWith(MapBuild) == true))
         {
             // Coin haut-gauche et taille de l'image, en coordonnées du jeu.
             var topLeft = S(-OffX / K, -OffY / K);
@@ -118,6 +135,14 @@ public class MapView : FrameworkElement
         }
 
         // La tempête : tout ce qui est hors de la dernière zone est assombri.
+        if (m is null)
+        {
+            // Vue de toutes les parties : un point translucide par coffre, les zones fréquentées ressortent d'elles-mêmes.
+            foreach (var c in chests) dc.DrawEllipse(Swarm, null, S(c.X, c.Y), 4, 4);
+            dc.Pop();
+            return;
+        }
+
         if (m.Zones.Count > 0)
         {
             var last = m.Zones[^1];
@@ -145,14 +170,25 @@ public class MapView : FrameworkElement
             _markers.Add(new(jump, "Saut du bus"));
         }
 
-        foreach (var c in m.Chests)
+        for (int i = 0; i < m.Chests.Count; i++)
         {
+            var c = m.Chests[i];
             var p = S(c.X, c.Y);
-            dc.DrawRoundedRectangle(c.Broken ? Night : Loot, P(Loot, 2), new Rect(p.X - 4.5, p.Y - 4.5, 9, 9), 2, 2);
-            _markers.Add(new(p, c.Broken ? "Coffre cassé" : "Coffre ouvert"));
+            var tip = $"{(c.T > 0 ? Format.Clock(c.T) + "  " : "")}Coffre n° {i + 1}, {(c.Broken ? "cassé" : "ouvert")}";
+            if (_chestFocus)
+            {
+                // Numéro dans l'ordre d'ouverture : on lit l'itinéraire de fouille.
+                var n = new FormattedText($"{i + 1}", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    new Typeface("Segoe UI"), 10.5, c.Broken ? Loot : Night, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+                var size = Math.Max(17, n.Width + 7);
+                dc.DrawRoundedRectangle(c.Broken ? Night : Loot, P(Loot, 1.5), new Rect(p.X - size / 2, p.Y - 8.5, size, 17), 4, 4);
+                dc.DrawText(n, new Point(p.X - n.Width / 2, p.Y - n.Height / 2));
+            }
+            else dc.DrawRoundedRectangle(c.Broken ? Night : Loot, P(Loot, 2), new Rect(p.X - 4.5, p.Y - 4.5, 9, 9), 2, 2);
+            _markers.Add(new(p, tip));
         }
 
-        foreach (var e in actions)
+        foreach (var e in _chestFocus ? [] : actions)
         {
             var mine = e.Kind is "knock" or "elim";
             if (!mine && e.Kind is not ("knocked" or "died")) continue;

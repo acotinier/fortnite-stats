@@ -12,12 +12,36 @@ using System.Windows.Media.Imaging;
 
 namespace FortniteStats;
 
-public record Figure(string Label, string Value);
+public record Figure(string Label, string Value, string Note = "", Brush? NoteBrush = null);
 public record OverviewItem;
 public record MatchItem(Match Match, string Day, string PlaceText, Brush PlaceBrush, string Mode, string Sub, double Opacity);
-public record FormBar(Match Match, double Height, Brush Brush, string Tip);
-public record WeaponBar(string Name, int Count, GridLength Bar, GridLength Rest);
+public record BarRow(string Name, string Value, GridLength Bar, GridLength Rest, Brush Brush, string? Tip = null);
 public record Line(string Time, Brush Fill, Brush Stroke, string Action, string Who, string Tag, string Detail);
+
+/// Réglages gardés d'un lancement à l'autre.
+public class Settings
+{
+    public bool ChestMode { get; set; }
+
+    static readonly string FilePath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FortniteStats", "settings.json");
+
+    public static Settings Load()
+    {
+        try { return System.Text.Json.JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new(); }
+        catch (Exception) { return new(); }
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            File.WriteAllText(FilePath, System.Text.Json.JsonSerializer.Serialize(this));
+        }
+        catch (Exception) { }   // réglage perdu au pire, pas de quoi gêner l'app
+    }
+}
 
 /// Mise en forme des valeurs, en français.
 public static class Format
@@ -25,6 +49,7 @@ public static class Format
     public static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
     public static string Clock(double seconds) => $"{(int)Math.Max(0, seconds) / 60}:{(int)Math.Max(0, seconds) % 60:00}";
     public static string N(double v) => v.ToString("N0", Fr);
+    public static string D(double v, int decimals = 1) => v.ToString("N" + decimals, Fr);
     public static string Plural(int n, string one, string many) => $"{n} {(n > 1 ? many : one)}";
     public static string Cap(string s) => s.Length == 0 ? s : char.ToUpper(s[0], Fr) + s[1..];
     public static string Day(DateTime d) => Cap(d.ToString("dddd d MMMM", Fr));
@@ -50,25 +75,36 @@ public static class Format
 public partial class MainWindow : Window
 {
     Brush Res(string key) => (Brush)FindResource(key);
+    List<Match> _matches = [];
+    List<Match> _complete = [];
     List<MatchItem> _items = [];
+    Dictionary<Match, (double[] Notes, double Score)> _rates = [];
+    readonly Settings _settings = Settings.Load();
+    bool Chests => _settings.ChestMode;
+
+    // Chance d'obtenir le jeton de la boutique, reprise de fortnite-chest-counter : 1 sur 137 500 par coffre.
+    const double TokenOdds = 137_500;
 
     public MainWindow()
     {
         InitializeComponent();
+        ChestSwitch.IsChecked = Chests;
+        Form.MatchClicked += Open;
         SourceInitialized += (_, _) => DarkTitleBar();
         Loaded += async (_, _) => await Start();
     }
 
     async Task Start()
     {
-        _ = MapView.EnsureIsland().ContinueWith(_ => Dispatcher.Invoke(Map.InvalidateVisual));
+        _ = MapView.EnsureIsland().ContinueWith(_ => Dispatcher.Invoke(() => { Map.InvalidateVisual(); ChestMap.InvalidateVisual(); }));
         Status.Text = "Lecture de l'historique…";
         try
         {
             var progress = new Progress<Library.Step>(ShowProgress);
             var (matches, added, failed) = await Task.Run(() => Library.Refresh(progress));
             if (Environment.GetCommandLineArgs().Contains("--anonymize")) Anonymize(matches);
-            Show(matches);
+            _matches = matches;
+            Populate();
             Status.Text = matches.Count == 0
                 ? $"Aucun replay dans {Library.ReplayDir}. Active l'enregistrement des replays dans les réglages de Fortnite, joue une partie, puis relance l'app."
                 : $"{Format.Plural(matches.Count, "partie enregistrée", "parties enregistrées")}, {Format.Plural(added, "nouvelle", "nouvelles")}."
@@ -105,85 +141,199 @@ public partial class MainWindow : Window
         Loading.BeginAnimation(OpacityProperty, fade);
     }
 
-    void Show(List<Match> matches)
+    void OnChestMode(object sender, RoutedEventArgs e)
     {
-        var complete = matches.Where(m => m.Complete).ToList();
-        if (complete.FirstOrDefault() is { Name: not null } latest)
+        _settings.ChestMode = ChestSwitch.IsChecked == true;
+        _settings.Save();
+        Populate();
+    }
+
+    /// Remplit la liste et la vue courante ; rappelé quand on change de mode, en gardant la partie ouverte.
+    void Populate()
+    {
+        var selected = (Nav.SelectedItem as MatchItem)?.Match;
+        _complete = _matches.Where(m => m.Complete).ToList();
+        _rates = Perf.Rate(_complete, Chests);
+        if (_complete.FirstOrDefault() is { Name: not null } latest)
         {
             PlayerName.Text = latest.Name;
             PlayerLevel.Text = latest.Level is int l ? $"Niveau {l}" : "";
         }
+        var total = _complete.Sum(m => m.MyChests);
+        ChestSwitchSub.Text = Chests ? $"{Format.N(total)} coffres au compteur" : "Désactivé";
 
-        _items = matches.Select(m => new MatchItem(m,
-            Day: Format.Day(m.Date),
+        // En mode coffres, chaque jour affiche son total et chaque partie son nombre de coffres.
+        var dayChests = _complete.GroupBy(m => m.Date.Date).ToDictionary(g => g.Key, g => g.Sum(m => m.MyChests));
+        _items = _matches.Select(m => new MatchItem(m,
+            Day: Format.Day(m.Date) + (Chests && dayChests.TryGetValue(m.Date.Date, out var c) ? $"  ·  {Format.Plural(c, "coffre", "coffres")}" : ""),
             PlaceText: m.Placement is int p ? $"#{p}" : "—",
             PlaceBrush: m.Placement == 1 ? Res("Gold") : m.Placement <= 10 ? Res("Fg") : Res("Muted"),
             Mode: Format.Mode(m.Playlist),
-            Sub: m.Complete ? $"{m.Date:HH:mm}, {Format.Plural(m.Kills, "élim", "élims")}" : $"{m.Date:HH:mm}, replay incomplet",
+            Sub: !m.Complete ? $"{m.Date:HH:mm}  ·  replay incomplet"
+                : Chests ? $"{m.Date:HH:mm}  ·  {Format.Plural(m.MyChests, "coffre", "coffres")}"
+                : $"{m.Date:HH:mm}  ·  {Format.Plural(m.Kills, "élim", "élims")}  ·  {Format.N(m.DamageToPlayers)} dégâts",
             Opacity: m.Complete ? 1 : 0.55)).ToList();
         var view = new ListCollectionView(new List<object> { new OverviewItem() }.Concat(_items).ToList());
         view.GroupDescriptions.Add(new PropertyGroupDescription(null, new DayGroup()));
         Nav.ItemsSource = view;
-        Nav.SelectedIndex = 0;
 
-        ShowOverview(complete);
+        ShowOverview(_complete);
+        if (selected is not null && _items.FirstOrDefault(i => i.Match == selected) is { } again) Nav.SelectedItem = again;
+        else Nav.SelectedIndex = 0;
+    }
+
+    /// Écart à ta moyenne, en vert quand c'est mieux, en rose quand c'est moins bien.
+    (string, Brush) Versus(double v, double avg, Func<double, string> fmt, bool lowerIsBetter = false)
+    {
+        var diff = v - avg;
+        if (Math.Abs(diff) <= Math.Max(Math.Abs(avg) * 0.05, 1e-9)) return ("dans ta moyenne", Res("Faint"));
+        var better = diff > 0 ^ lowerIsBetter;
+        return ($"{(diff > 0 ? "+" : "−")}{fmt(Math.Abs(diff))} vs ta moyenne", better ? Res("Loot") : Res("Hurt"));
+    }
+
+    Figure Fig(string label, string value, double v, double avg, Func<double, string> fmt, bool lowerIsBetter = false)
+    {
+        var (note, brush) = Versus(v, avg, fmt, lowerIsBetter);
+        return new(label, value, note, brush);
+    }
+
+    // Tendance : moyenne des 10 dernières parties comparée à tout l'historique.
+    Figure Trend(List<Match> all, string label, Func<Match, double> f, Func<double, string> fmt, bool lowerIsBetter = false)
+    {
+        var avg = all.Count > 0 ? all.Average(f) : 0;
+        if (all.Count < 15) return new(label, fmt(avg));
+        var recent = all.Take(10).Average(f);
+        var (note, brush) = Versus(recent, avg, fmt, lowerIsBetter);
+        return new(label, fmt(avg), note == "dans ta moyenne" ? "stable récemment" : (recent > avg ? "▲ " : "▼ ") + fmt(recent) + " récemment", brush);
     }
 
     void ShowOverview(List<Match> all)
     {
+        ChestHero.Visibility = Chests ? Visibility.Visible : Visibility.Collapsed;
+        if (Chests) ShowChestCounter(all);
+
+        var shown = Math.Min(all.Count, FormChart.MaxMatches);
         FormCaption.Text = all.Count == 0 ? "Aucune partie complète pour l'instant."
-            : $"Tes {all.Count} parties complètes, de la plus ancienne à la plus récente. Plus la barre est haute, mieux tu as fini.";
-        Form.ItemsSource = all.AsEnumerable().Reverse().Select(m =>
-        {
-            var survived = 1 - (m.Placement!.Value - 1.0) / Math.Max(1, m.Players!.Value - 1);
-            return new FormBar(m, 6 + survived * 152,
-                m.Placement == 1 ? Res("Gold") : m.Placement <= 10 ? Res("Fg") : Res("Dim"),
-                $"{m.Date.ToString("dddd d MMMM, HH:mm", Format.Fr)}\n{Format.Place(m)}, {Format.Mode(m.Playlist)}\n{Format.Plural(m.Kills, "élimination", "éliminations")}");
-        }).ToList();
+            : (shown < all.Count ? $"Tes {shown} dernières parties complètes" : $"Tes {all.Count} parties complètes")
+              + ", de la plus ancienne à la plus récente. "
+              + (Chests ? "La courbe compte tes coffres. Dessous, chaque critère est coloré par rapport à tes autres parties."
+                        : "La note sur 100 mélange place, éliminations, assistances, dégâts et coffres, chacun comparé à tes autres parties. Dessous, le détail critère par critère.")
+              + " Survole une partie pour ses chiffres, clique pour l'ouvrir.";
+        Form.Set(all, Chests);
+        LegendDot.Fill = Chests ? Res("Loot") : Res("Fg");
+        LegendDotText.Text = Chests ? "Coffres d'une partie" : "Note d'une partie";
 
         var deaths = all.Count(m => m.Placement != 1);
-        double Avg(Func<Match, double> f) => all.Count > 0 ? all.Average(f) : 0;
-        Totals.ItemsSource = new Figure[]
+        var wins = all.Count(m => m.Placement == 1);
+        Results.ItemsSource = new Figure[]
         {
             new("parties", $"{all.Count}"),
-            new("victoires", $"{all.Count(m => m.Placement == 1)}"),
-            new("top 10", $"{all.Count(m => m.Placement <= 10)}"),
-            new("place moyenne", Avg(m => m.Placement!.Value).ToString("0.0", Format.Fr)),
-            new("éliminations", $"{all.Sum(m => m.Kills)}"),
-            new("élims par mort", (all.Sum(m => m.Kills) / (double)Math.Max(1, deaths)).ToString("0.00", Format.Fr)),
-            new("élims par partie", Avg(m => m.Kills).ToString("0.0", Format.Fr)),
-            new("dégâts par partie", Format.N(Avg(m => m.DamageToPlayers))),
-            new("précision", Avg(m => m.Accuracy).ToString("P0", Format.Fr)),
-            new("coffres ouverts", $"{all.Sum(m => m.ChestsOpened)}"),
-            new("coffres par partie", Avg(m => m.ChestsOpened + m.ChestsBroken).ToString("0.0", Format.Fr)),
-            new("km parcourus", Format.N(all.Sum(m => m.DistanceKm))),
+            new("victoires", $"{wins}", all.Count > 0 ? $"{(double)wins / all.Count:P0} des parties" : ""),
+            new("top 10", $"{all.Count(m => m.Placement <= 10)}", all.Count > 0 ? $"{(double)all.Count(m => m.Placement <= 10) / all.Count:P0} des parties" : ""),
+            Trend(all, "place moyenne", m => m.Placement!.Value, v => Format.D(v), lowerIsBetter: true),
         };
+        Combat.ItemsSource = new Figure[]
+        {
+            new("éliminations", Format.N(all.Sum(m => m.Kills))),
+            Trend(all, "élims par partie", m => m.Kills, v => Format.D(v)),
+            new("élims par mort", Format.D(all.Sum(m => m.Kills) / (double)Math.Max(1, deaths), 2)),
+            Trend(all, "assists par partie", m => m.Assists, v => Format.D(v)),
+            Trend(all, "dégâts par partie", m => m.DamageToPlayers, Format.N),
+            Trend(all, "précision", m => m.Accuracy, v => v.ToString("P0", Format.Fr)),
+        };
+        Loot.ItemsSource = new Figure[]
+        {
+            new("coffres", Format.N(all.Sum(m => m.MyChests))),
+            Trend(all, "coffres par partie", m => m.MyChests, v => Format.D(v)),
+            new("km parcourus", Format.N(all.Sum(m => m.DistanceKm))),
+            Trend(all, "km par partie", m => m.DistanceKm, v => Format.D(v)),
+        };
+        TrendNote.Text = all.Count >= 15 ? "Les flèches comparent tes 10 dernières parties à l'ensemble de ton historique." : "";
 
         // Pour chaque adversaire d'une partie, l'arme du premier coup qui l'a fait tomber.
         var downs = all.SelectMany(m => m.Events.Where(e => e.Kind is "knock" or "elim" && e.Weapon is not null)
                 .GroupBy(e => e.Other ?? "").SelectMany(g => g.Key is "" or "Joueur anonyme" ? g : g.Take(1)))
             .GroupBy(e => e.Weapon!).Select(g => (Name: g.Key, Count: g.Count())).OrderByDescending(g => g.Count).Take(8).ToList();
-        var max = downs.Count > 0 ? downs[0].Count : 1;
-        Weapons.ItemsSource = downs.Select(d => new WeaponBar(d.Name, d.Count,
-            new GridLength(d.Count, GridUnitType.Star), new GridLength(max - d.Count + 0.001, GridUnitType.Star))).ToList();
+        Weapons.ItemsSource = Bars(downs.Select(d => (d.Name, (double)d.Count, $"{d.Count}", (string?)null)), Res("Storm"));
 
         var records = new List<Figure>();
         void Record(string label, Match? m, string value) { if (m is not null) records.Add(new(label, $"{value}, {m.Date.ToString("d MMM", Format.Fr)}")); }
+        var best = all.MaxBy(m => _rates[m].Score);
+        if (best is not null) Record("Meilleure note", best, $"{_rates[best].Score:0}/100");
         var kills = all.MaxBy(m => m.Kills);
         Record("Plus d'éliminations", kills, $"{kills?.Kills}");
         var damage = all.MaxBy(m => m.DamageToPlayers);
         Record("Plus de dégâts", damage, Format.N(damage?.DamageToPlayers ?? 0));
+        var assists = all.MaxBy(m => m.Assists);
+        if (assists?.Assists > 0) Record("Plus d'assistances", assists, $"{assists.Assists}");
         var shot = all.SelectMany(m => m.Events.Where(e => e.Kind is "knock" or "elim" && e.Meters is not null).Select(e => (m, e))).MaxBy(x => x.e.Meters);
         if (shot.m is not null) Record("Plus long tir", shot.m, $"{shot.e.Meters:0} m");
-        var chests = all.MaxBy(m => m.ChestsOpened + m.ChestsBroken);
-        Record("Plus de coffres", chests, $"{chests?.ChestsOpened + chests?.ChestsBroken}");
+        var chests = all.MaxBy(m => m.MyChests);
+        Record("Plus de coffres", chests, $"{chests?.MyChests}");
         var aim = all.Where(m => m.Kills > 0).MaxBy(m => m.Accuracy);
         Record("Meilleure précision", aim, aim?.Accuracy.ToString("P0", Format.Fr) ?? "");
         Records.ItemsSource = records;
 
         Modes.ItemsSource = all.GroupBy(m => Format.Mode(m.Playlist)).OrderByDescending(g => g.Count())
-            .Select(g => new Figure(g.Key, $"{Format.Plural(g.Count(), "partie", "parties")}, {Format.Plural(g.Count(m => m.Placement == 1), "victoire", "victoires")}"))
+            .Select(g => new Figure(g.Key, $"{Format.Plural(g.Count(), "partie", "parties")}  ·  {Format.Plural(g.Count(m => m.Placement == 1), "victoire", "victoires")}  ·  "
+                + (Chests ? $"{Format.D(g.Average(m => m.MyChests))} coffres/partie" : $"place moy. {Format.D(g.Average(m => m.Placement!.Value))}")))
             .ToList();
+    }
+
+    void ShowChestCounter(List<Match> all)
+    {
+        int mine = all.Sum(m => m.MyChests), team = all.Sum(m => m.TeamChests);
+        var withTeam = all.Count(m => m.Team.Count > 0);
+        ChestCaption.Text = "Tous les coffres que tu as ouverts, ou cassés sans les ouvrir, sur l'ensemble de ton historique. "
+            + "Les coffres de tes coéquipiers ne comptent que s'ils étaient près de toi : le replay ne voit que ce qui t'entoure.";
+        ChestTotal.Text = Format.N(mine);
+        ChestTotalSub.Text = $"{Format.N(all.Sum(m => m.ChestsOpened))} ouverts, {Format.N(all.Sum(m => m.ChestsBroken))} cassés, en {Format.Plural(all.Count, "partie", "parties")}";
+
+        double Chance(int n) => 1 - Math.Pow(1 - 1 / TokenOdds, n);
+        var today = all.Where(m => m.Date.Date == DateTime.Today).ToList();
+        var last = all.FirstOrDefault();
+        ChestFigures.ItemsSource = new Figure[]
+        {
+            Trend(all, "coffres par partie", m => m.MyChests, v => Format.D(v)),
+            new("avec ton équipe", Format.N(mine + team), withTeam > 0 ? $"{Format.N(team)} par tes coéquipiers" : "aucune partie en équipe"),
+            new("aujourd'hui", $"{today.Sum(m => m.MyChests)}", today.Count > 0 ? Format.Plural(today.Count, "partie", "parties") : "pas encore joué"),
+            last is null ? new("dernière partie", "—") : Fig("dernière partie", $"{last.MyChests}", last.MyChests, all.Average(m => m.MyChests), v => Format.D(v)),
+            new("chance du jeton", Chance(mine).ToString("P2", Format.Fr), $"{Chance(mine + team):P2} avec l'équipe · 1 sur 137 500 par coffre"),
+        };
+
+        // Carte de toutes les fouilles. Sans île calée pour la saison, les coffres s'affichent sur le quadrillage.
+        var onIsland = all.Where(m => m.Build?.StartsWith("++Fortnite+Release-43.") == true).ToList();
+        var mapped = onIsland.Count > 0 ? onIsland : all;
+        ChestMap.ShowSpots(mapped.SelectMany(m => m.Chests).ToList(), onIsland.Count > 0);
+        ChestMapCaption.Text = $"Chaque point est un coffre, sur {Format.Plural(mapped.Count, "partie", "parties")}"
+            + (onIsland.Count > 0 && onIsland.Count < all.Count ? " jouées sur l'île actuelle" : "") + ". Plus c'est lumineux, plus tu y reviens.";
+
+        var days = all.GroupBy(m => m.Date.Date).OrderByDescending(g => g.Key).Take(10).ToList();
+        ChestDays.ItemsSource = Bars(days.Select(g => (Format.Day(g.Key), (double)g.Sum(m => m.MyChests),
+            $"{g.Sum(m => m.MyChests)}  ·  {Format.D(g.Average(m => m.MyChests))}/partie",
+            (string?)$"{Format.Plural(g.Count(), "partie", "parties")}, {g.Sum(m => m.ChestsOpened)} ouverts, {g.Sum(m => m.ChestsBroken)} cassés, {g.Sum(m => m.TeamChests)} par l'équipe")), Res("Loot"));
+
+        var records = new List<Figure>();
+        var top = all.MaxBy(m => m.MyChests);
+        if (top is not null) records.Add(new("Plus de coffres en une partie", $"{top.MyChests}, {top.Date.ToString("d MMM", Format.Fr)}"));
+        var bestDay = all.GroupBy(m => m.Date.Date).MaxBy(g => g.Sum(m => m.MyChests));
+        if (bestDay is not null) records.Add(new("Meilleure journée", $"{bestDay.Sum(m => m.MyChests)}, {bestDay.Key.ToString("d MMM", Format.Fr)}"));
+        var pace = all.Where(m => m.MyChests > 0 && (m.DeathT ?? m.DurationMs / 1000.0) > 120).MaxBy(m => m.MyChests / (m.DeathT ?? m.DurationMs / 1000.0));
+        if (pace is not null) records.Add(new("Meilleur rythme", $"{Format.D(pace.MyChests / ((pace.DeathT ?? pace.DurationMs / 1000.0) / 60))} par minute, {pace.Date.ToString("d MMM", Format.Fr)}"));
+        var firsts = all.Where(m => m.Chests.Count > 0 && m.Chests[0].T > 0).Select(m => m.Chests[0].T).ToList();
+        if (firsts.Count > 0) records.Add(new("Premier coffre, en moyenne", $"à {Format.Clock(firsts.Average())}"));
+        var streak = 0; var run = 0;
+        foreach (var m in all.AsEnumerable().Reverse()) { run = m.MyChests >= 10 ? run + 1 : 0; streak = Math.Max(streak, run); }
+        records.Add(new("Parties d'affilée à 10 coffres ou plus", $"{streak}"));
+        ChestRecords.ItemsSource = records;
+    }
+
+    List<BarRow> Bars(IEnumerable<(string Name, double V, string Text, string? Tip)> rows, Brush brush)
+    {
+        var list = rows.ToList();
+        var max = list.Count > 0 ? Math.Max(1, list.Max(r => r.V)) : 1;
+        return list.Select(r => new BarRow(r.Name, r.Text, new GridLength(r.V, GridUnitType.Star),
+            new GridLength(max - r.V + 0.001, GridUnitType.Star), brush, r.Tip)).ToList();
     }
 
     void OnNavigate(object sender, SelectionChangedEventArgs e)
@@ -195,10 +345,7 @@ public partial class MainWindow : Window
         if (match is not null) ShowMatch(match);
     }
 
-    void OnFormClick(object sender, MouseButtonEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.DataContext is FormBar bar) Nav.SelectedItem = _items.First(i => i.Match == bar.Match);
-    }
+    void Open(Match m) => Nav.SelectedItem = _items.First(i => i.Match == m);
 
     void ShowMatch(Match m)
     {
@@ -211,31 +358,70 @@ public partial class MainWindow : Window
         When.Text = $"{Format.Day(m.Date)} à {m.Date:HH:mm}, replay de {Format.Clock(m.DurationMs / 1000.0)}";
         Incomplete.Visibility = m.Complete ? Visibility.Collapsed : Visibility.Visible;
         MatchBody.Visibility = m.Complete ? Visibility.Visible : Visibility.Collapsed;
+        ScoreText.Text = "";
         if (!m.Complete) return;
 
+        var score = _rates[m].Score;
+        var beaten = _complete.Count > 1 ? _complete.Count(o => o != m && _rates[o].Score < score) / (double)(_complete.Count - 1) : 0;
+        ScoreText.Text = $"Note {score:0}/100" + (_complete.Count > 1 ? $", mieux que {beaten:P0} de tes parties" : "");
+        ScoreText.Foreground = beaten >= 0.5 ? Res("Loot") : Res("Muted");
+
+        var all = _complete;
+        double Avg(Func<Match, double> f) => all.Average(f);
+        string D1(double v) => Format.D(v);
+        Map.ChestFocus = Chests;
         Map.Match = m;
-        KeyFigures.ItemsSource = new Figure[]
+        FightLegend.Visibility = Chests ? Visibility.Collapsed : Visibility.Visible;
+        MapHint.Text = Chests ? "Les numéros suivent l'ordre de fouille. Plein : coffre ouvert. Creux : coffre cassé. Survole un coffre pour l'heure."
+            : "Plein : élimination ou coffre ouvert. Creux : mise à terre ou coffre cassé. Survole un repère pour le détail.";
+
+        var alive = m.DeathT ?? m.DurationMs / 1000.0;
+        var chestFigures = new[]
         {
-            new("éliminations", $"{m.Kills}"),
-            new("dégâts aux joueurs", Format.N(m.DamageToPlayers)),
-            new("précision", m.Accuracy.ToString("P1", Format.Fr)),
-            new("coffres", $"{m.ChestsOpened + m.ChestsBroken}"),
+            Fig("coffres", $"{m.MyChests}", m.MyChests, Avg(o => o.MyChests), D1),
+            Fig("ouverts", $"{m.ChestsOpened}", m.ChestsOpened, Avg(o => o.ChestsOpened), D1),
+            Fig("cassés", $"{m.ChestsBroken}", m.ChestsBroken, Avg(o => o.ChestsBroken), D1),
+            m.Team.Count == 0 ? new Figure("par l'équipe", "—", "en solo") : Fig("par l'équipe", $"{m.TeamChests}", m.TeamChests, all.Where(o => o.Team.Count > 0).Average(o => o.TeamChests), D1),
         };
-        MoreStats.ItemsSource = new Figure[]
+        var fightFigures = new[]
         {
-            new("Coffres ouverts, cassés", $"{m.ChestsOpened}, {m.ChestsBroken}"),
-            new("Coffres de tes coéquipiers", m.Team.Count == 0 ? "—" : $"{m.TeamChests}"),
+            Fig("éliminations", $"{m.Kills}", m.Kills, Avg(o => o.Kills), D1),
+            Fig("dégâts aux joueurs", Format.N(m.DamageToPlayers), m.DamageToPlayers, Avg(o => o.DamageToPlayers), Format.N),
+            Fig("assistances", $"{m.Assists}", m.Assists, Avg(o => o.Assists), D1),
+            Fig("précision", m.Accuracy.ToString("P1", Format.Fr), m.Accuracy * 100, Avg(o => o.Accuracy) * 100, v => $"{Format.D(v)} pts"),
+        };
+        KeyFigures.ItemsSource = Chests ? chestFigures : fightFigures;
+        var rows = new List<Figure>();
+        if (Chests)
+        {
+            rows.Add(new("Premier coffre", m.Chests.FirstOrDefault(c => c.T > 0) is { } first ? $"à {Format.Clock(first.T)}" : "—"));
+            rows.Add(new("Rythme", alive > 60 ? $"{Format.D(m.MyChests / (alive / 60))} coffre par minute" : "—"));
+            rows.Add(new("Éliminations, assistances", $"{m.Kills}, {m.Assists}"));
+            rows.Add(new("Dégâts aux joueurs", Format.N(m.DamageToPlayers)));
+        }
+        else
+        {
+            rows.Add(new("Coffres ouverts, cassés", $"{m.ChestsOpened}, {m.ChestsBroken}"));
+            rows.Add(new("Coffres de tes coéquipiers", m.Team.Count == 0 ? "—" : $"{m.TeamChests}"));
+        }
+        rows.AddRange(
+        [
             new("Dégâts subis", Format.N(m.DamageTaken)),
             new("Dégâts des armes", Format.N(m.WeaponDamage)),
             new("Dégâts aux structures", Format.N(m.StructureDamage)),
-            new("Assistances", $"{m.Assists}"),
             new("Réanimations", $"{m.Revives}"),
             new("Distance parcourue", $"{m.DistanceKm.ToString("0.0", Format.Fr)} km"),
             new("Temps en jeu", m.DeathT is double d ? Format.Clock(d) : "jusqu'au bout"),
-        };
+        ]);
+        MoreStats.ItemsSource = rows;
 
-        var lines = m.Events.Select(Describe).ToList();
-        Timeline.ItemsSource = lines.Count > 0 ? lines
+        // En mode coffres, le déroulé mêle les fouilles aux combats.
+        var lines = m.Events.Select(e => (e.T, Line: Describe(e))).ToList();
+        if (Chests)
+            lines.AddRange(m.Chests.Select((c, i) => (c.T, new Line(c.T > 0 ? Format.Clock(c.T) : "", c.Broken ? Res("Night") : Res("Loot"), Res("Loot"),
+                c.Broken ? "Casse le coffre" : "Ouvre le coffre", $"n° {i + 1}", "", ""))));
+        TimelineTitle.Text = Chests ? "Déroulé : fouilles et combats" : "Déroulé des combats";
+        Timeline.ItemsSource = lines.Count > 0 ? lines.OrderBy(l => l.T).Select(l => l.Line).ToList()
             : [new Line("", Brushes.Transparent, Brushes.Transparent, "Aucun combat enregistré pour toi dans cette partie.", "", "", "")];
 
         TeamTitle.Text = m.Team.Count == 0 ? "En solo" : $"Équipe, {Format.Plural(m.TeamKills, "élimination", "éliminations")}";
@@ -273,11 +459,12 @@ public partial class MainWindow : Window
         }
     }
 
-    // Capture de contrôle : FortniteStats.exe --shot image.png [élément de la liste] [hauteur]
+    // Capture de contrôle : FortniteStats.exe --shot image.png [élément de la liste] [hauteur] [--chests] [--anonymize]
     async Task Screenshot()
     {
-        var args = Environment.GetCommandLineArgs().Where(a => a != "--anonymize").ToArray();
+        var args = Environment.GetCommandLineArgs().Where(a => a is not ("--anonymize" or "--chests")).ToArray();
         if (args.Length < 3 || args[1] != "--shot") return;
+        if (Environment.GetCommandLineArgs().Contains("--chests")) { ChestSwitch.IsChecked = true; _settings.ChestMode = true; Populate(); }
         if (args.Length >= 4) Nav.SelectedIndex = int.Parse(args[3]);
         if (args.Length >= 5) Height = int.Parse(args[4]);
         if (args.Length >= 6 && args[5] == "--loading" && _items.FirstOrDefault(i => i.Match.Complete) is { } sample)
@@ -288,6 +475,7 @@ public partial class MainWindow : Window
         }
         await MapView.EnsureIsland();
         Map.InvalidateVisual();
+        ChestMap.InvalidateVisual();
         await Dispatcher.InvokeAsync(UpdateLayout, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         await Task.Delay(800);
         var bmp = new RenderTargetBitmap((int)Root.ActualWidth, (int)Root.ActualHeight, 96, 96, PixelFormats.Pbgra32);

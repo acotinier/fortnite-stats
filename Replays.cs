@@ -11,7 +11,7 @@ namespace FortniteStats;
 public record Event(double T, string Kind, string? Other, bool OtherBot, string? Weapon, string? Rarity, double? Meters, double X, double Y);
 public record Mate(string Name, int? Level, int Kills, bool Bot);
 public record Zone(double X, double Y, double R);
-public record Spot(double X, double Y, bool Broken);
+public record Spot(double X, double Y, bool Broken, double T = 0);   // T : secondes depuis le début du replay
 
 public class Match
 {
@@ -49,11 +49,13 @@ public class Match
     public int ChestsBroken { get; set; }
     public int TeamChests { get; set; }         // ouverts ou cassés par les coéquipiers
     public List<Spot> Chests { get; set; } = [];
+
+    public int MyChests => ChestsOpened + ChestsBroken;
 }
 
 public static class ReplayParser
 {
-    public const int Version = 3;   // à augmenter quand Parse extrait de nouvelles données : l'historique sera relu
+    public const int Version = 4;   // à augmenter quand Parse extrait de nouvelles données : l'historique sera relu
 
     public static Match Parse(FileInfo file)
     {
@@ -108,7 +110,7 @@ public static class ReplayParser
             m.ChestsOpened = mine.Count(e => !e.Destroyed);
             m.ChestsBroken = mine.Count(e => e.Destroyed);
             m.TeamChests = loot.Count(e => e.Opener != recorder && recorder.Team != null && e.Opener!.Team == recorder.Team);
-            m.Chests = mine.Where(e => e.X != 0 || e.Y != 0).Select(e => new Spot(e.X, e.Y, e.Destroyed)).ToList();
+            m.Chests = mine.Where(e => e.X != 0 || e.Y != 0).Select(e => new Spot(e.X, e.Y, e.Destroyed, e.Time - offset)).OrderBy(c => c.T).ToList();
         }
 
         m.Team = players.Where(p => p.TeamIndex == me.TeamIndex && p.Id != me.Id)

@@ -44,8 +44,64 @@
             <StackPanel Margin="0,0,40,18" MinWidth="96">
                 <TextBlock Text="{Binding Value}" Style="{StaticResource Figure}"/>
                 <TextBlock Text="{Binding Label}" Style="{StaticResource Label}" Margin="0,-4,0,0"/>
+                <TextBlock Text="{Binding Note}" Foreground="{Binding NoteBrush, TargetNullValue={StaticResource Faint}}" FontSize="13" Margin="0,2,0,0"/>
             </StackPanel>
         </DataTemplate>
+
+        <!-- Barre horizontale : libellé, barre proportionnelle, valeur -->
+        <DataTemplate x:Key="BarTemplate">
+            <Grid Margin="0,0,0,10" ToolTip="{Binding Tip}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="180"/>
+                    <ColumnDefinition/>
+                    <ColumnDefinition Width="Auto" MinWidth="36"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Name}" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis"/>
+                <Grid Grid.Column="1" Margin="0,0,10,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="{Binding Bar}"/>
+                        <ColumnDefinition Width="{Binding Rest}"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Height="14" Background="{Binding Brush}" CornerRadius="0,4,4,0" VerticalAlignment="Center"/>
+                </Grid>
+                <TextBlock Grid.Column="2" Text="{Binding Value}" HorizontalAlignment="Right" FontWeight="Medium"/>
+            </Grid>
+        </DataTemplate>
+
+        <!-- Interrupteur du mode coffres -->
+        <Style x:Key="Switch" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{StaticResource Fg}"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Frame" Background="{StaticResource Raised}" CornerRadius="10" Padding="12,9"
+                                BorderThickness="1" BorderBrush="Transparent">
+                            <DockPanel>
+                                <Border x:Name="Track" DockPanel.Dock="Right" Width="38" Height="22" CornerRadius="11" Background="{StaticResource Dim}">
+                                    <Ellipse x:Name="Knob" Width="16" Height="16" Fill="{StaticResource Fg}" HorizontalAlignment="Left" Margin="3,0"/>
+                                </Border>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{StaticResource Loot}"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Knob" Property="Fill" Value="{StaticResource Night}"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Frame" Property="Background" Value="#332B5E"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Frame" Property="BorderBrush" Value="{StaticResource Storm}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
 
         <!-- Ligne « libellé … valeur » -->
         <DataTemplate x:Key="RowTemplate">

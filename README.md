@@ -13,19 +13,30 @@ Fortnite enregistre chacune de tes parties dans un fichier `.replay`, mais le je
 
 ## Ce que l'app affiche
 
-**Ta forme dans le temps.** Une barre par partie, de la plus ancienne à la plus récente : plus elle est haute, mieux tu as fini. Les victoires sont en or. Un clic ouvre la partie.
+**Ta forme dans le temps.** Chaque partie reçoit une note sur 100 qui mélange ta place, tes éliminations, tes assistances, tes dégâts et tes coffres, chacun comparé à tes autres parties. Une courbe suit cette note avec sa moyenne sur 5 parties, et dessous, une case par critère et par partie montre d'un coup d'œil ce qui a marché : plus la case est claire, meilleure est la partie sur ce critère. Survoler une partie affiche ses chiffres, un clic l'ouvre.
+
+**Le mode coffres.** Un interrupteur en haut à gauche met les coffres au premier plan, à la manière de [fortnite-chest-counter](https://github.com/Jose-AE/fortnite-chest-counter) :
+
+- un grand compteur de tous tes coffres, ouverts ou cassés, avec ceux de ton équipe et la chance d'obtenir le jeton de la boutique (1 sur 137 500 par coffre) ;
+- la carte de toutes tes fouilles, pour voir où tu reviens le plus ;
+- les coffres par jour, ceux d'aujourd'hui, ta dernière partie comparée à ta moyenne, et tes records (meilleure partie, meilleure journée, meilleur rythme, premier coffre moyen) ;
+- dans chaque partie, les coffres numérotés sur la carte dans l'ordre de fouille, et le déroulé qui mêle fouilles et combats ;
+- la note et la courbe donnent alors plus de poids aux coffres.
+
+Le choix est gardé d'un lancement à l'autre.
 
 **Le détail de chaque partie.**
 
 - Ta place, le mode de jeu, la date et la durée.
 - La carte de l'île avec ton trajet, les zones successives de la tempête, tes éliminations, l'endroit où tu es tombé et les coffres que tu as ouverts ou cassés. Survoler un repère affiche le détail.
+- Sa note sur 100, et pour chaque chiffre clé l'écart à ta moyenne.
 - Tes statistiques de fin de partie : éliminations, dégâts infligés et subis, précision, assistances, réanimations, distance parcourue, temps en jeu.
 - Le déroulé de tes combats : adversaire (joueur ou bot), arme et rareté, distance du tir.
 - Ton équipe, avec le niveau et les éliminations de chacun.
 
 ![Détail d'une partie](docs/match.png)
 
-**Tes chiffres et tes records.** Victoires, top 10, place moyenne, éliminations par mort, coffres par partie, armes les plus efficaces, plus long tir, meilleure précision, résultats par mode.
+**Tes chiffres et tes records.** Rangés en résultats, combat, butin et trajet : victoires, top 10, place moyenne, éliminations par mort, assistances, dégâts et coffres par partie, avec la tendance de tes 10 dernières parties. Puis tes armes les plus efficaces, tes records et tes résultats par mode.
 
 **Un historique qui ne s'efface pas.** Fortnite supprime les anciens replays au fil des parties. L'app garde chaque partie lue, même quand son fichier a disparu.
 
@@ -65,11 +76,13 @@ Il faut le [SDK .NET 10](https://dotnet.microsoft.com/download/dotnet/10.0) sur 
 dotnet publish -c Release -o dist
 ```
 
-Le résultat est un `.exe` autonome dans `dist/`. Pour générer les captures de ce README sans montrer de vrais pseudos :
+Le résultat est un `.exe` autonome dans `dist/`. Depuis Linux ou macOS, ajoute `-p:EnableWindowsTargeting=true`. Pour générer les captures de ce README sans montrer de vrais pseudos :
 
 ```sh
 dist/FortniteStats.exe --anonymize --shot capture.png <élément de la liste> <hauteur de fenêtre>
 ```
+
+Ajoute `--chests` pour une capture en mode coffres.
 
 ## Crédits
 
