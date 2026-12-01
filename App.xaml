@@ -42,10 +42,10 @@
 
         <!-- Une valeur clé : grand chiffre, libellé dessous -->
         <DataTemplate x:Key="FigureTemplate">
-            <StackPanel Margin="0,0,40,18" MinWidth="96">
+            <StackPanel Margin="0,0,16,18">
                 <TextBlock Text="{Binding Value}" Style="{StaticResource Figure}"/>
-                <TextBlock Text="{Binding Label}" Style="{StaticResource Label}" Margin="0,-4,0,0"/>
-                <TextBlock Text="{Binding Note}" Foreground="{Binding NoteBrush, TargetNullValue={StaticResource Faint}}" FontSize="13" Margin="0,2,0,0"/>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource Label}" Margin="0,-4,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding Note}" Foreground="{Binding NoteBrush, TargetNullValue={StaticResource Faint}}" FontSize="13" Margin="0,2,0,0" TextWrapping="Wrap"/>
             </StackPanel>
         </DataTemplate>
 

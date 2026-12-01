@@ -388,7 +388,15 @@
                                                     <Run Text="{Binding Who, Mode=OneWay}" FontWeight="SemiBold"/>
                                                     <Run Text="{Binding Tag, Mode=OneWay}" Foreground="{StaticResource Faint}" FontSize="13"/>
                                                 </TextBlock>
-                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource Label}" FontSize="13" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Detail}" FontSize="13" TextWrapping="Wrap">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Label}">
+                                                            <Style.Triggers>
+                                                                <Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>

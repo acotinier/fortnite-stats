@@ -24,6 +24,8 @@ Fortnite enregistre chacune de tes parties dans un fichier `.replay`, mais le je
 - dans chaque partie, les coffres numérotés sur la carte dans l'ordre de fouille, et le déroulé qui mêle fouilles et combats ;
 - la note et la courbe donnent alors plus de poids aux coffres.
 
+![Le mode coffres](docs/chests.png)
+
 Le mode et l'objectif sont gardés d'un lancement à l'autre.
 
 **Le détail de chaque partie.**
