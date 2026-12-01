@@ -20,6 +20,8 @@ public record BarRow(string Name, string Value, GridLength Bar, GridLength Rest,
 public record Cell(string Text, Brush Back, Brush Fore);
 public record TableRow(Match Match, string When, string Mode, Cell[] Cells, string Score, GridLength Bar, GridLength Rest);
 public record SessionRow(Match Match, string Name, GridLength Opened, GridLength Broken, GridLength Team, GridLength Rest, string Mine, string TeamText, string Tip);
+public record MateRow(string Name, string Split, string Games, string WinText, GridLength WinBar, GridLength WinRest,
+    string TopText, GridLength TopBar, GridLength TopRest, string Place, string Kills, string Chests, string Score, string Tip);
 public record Line(string Time, Brush Fill, Brush Stroke, string Action, string Who, string Tag, string Detail);
 
 /// Mise en forme des valeurs, en français.
@@ -34,6 +36,9 @@ public static class Format
     public static string Day(DateTime d) => Cap(d.ToString("dddd d MMMM", Fr));
     public static string Short(DateTime d) => d.ToString("d MMM", Fr);
     public static string Place(Match m) => m.Placement == 1 ? "Victoire royale" : $"{m.Placement}e sur {m.Players}";
+
+    /// Taille de l'équipe : Solo, Duo, Trio ou Escouade.
+    public static string Size(string? playlist) => Mode(playlist).Replace(" zéro construction", "");
 
     public static string Mode(string? playlist)
     {
@@ -390,9 +395,47 @@ public partial class MainWindow : Window
         Record("Meilleure précision", aim, aim?.Accuracy.ToString("P0", Format.Fr) ?? "");
         Records.ItemsSource = records;
 
+        ShowMates(all);
+
         Modes.ItemsSource = all.GroupBy(m => Format.Mode(m.Playlist)).OrderByDescending(g => g.Count())
             .Select(g => new Figure(g.Key, $"{Format.Plural(g.Count(), "partie", "parties")}, {Format.Plural(g.Count(m => m.Placement == 1), "victoire", "victoires")}, place moy. {Format.D(g.Average(m => m.Placement!.Value))}"))
             .ToList();
+    }
+
+    /// Les coéquipiers les plus fréquents (hors bots et joueurs anonymes), avec vos résultats ensemble.
+    void ShowMates(List<Match> all)
+    {
+        GridLength Star(double v) => new(v + 0.001, GridUnitType.Star);
+        string Pct(double v) => v.ToString("P0", Format.Fr);
+        var teamGames = all.Where(m => m.Team.Count > 0).ToList();
+        var mates = all.SelectMany(m => m.Team.Where(t => !t.Bot && t.Name != "Joueur anonyme").Select(t => (Mate: t, Match: m)))
+            .GroupBy(x => x.Mate.Name)
+            .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Count(x => x.Match.Placement == 1))
+            .Take(8).ToList();
+        Mates.ItemsSource = mates.Select(g =>
+        {
+            var games = g.Select(x => x.Match).ToList();
+            double wins = games.Count(m => m.Placement == 1) / (double)games.Count, top = games.Count(m => m.Placement <= 10) / (double)games.Count;
+            var split = string.Join(", ", games.GroupBy(m => Format.Size(m.Playlist)).OrderByDescending(s => s.Count()).Select(s => $"{s.Count()} {s.Key.ToLower(Format.Fr)}"));
+            var level = g.Select(x => x.Mate.Level).LastOrDefault(l => l is not null);
+            return new MateRow(g.Key, split, $"{games.Count}",
+                Pct(wins), Star(wins), Star(1 - wins),
+                Pct(top), Star(top), Star(1 - top),
+                Format.D(games.Average(m => m.Placement!.Value)),
+                Format.D(g.Average(x => x.Mate.Kills)),
+                Format.D(games.Average(m => m.MyChests + m.TeamChests)),
+                $"{games.Average(m => _rates[m].Score):0}",
+                $"{g.Key}{(level is int l ? $", niveau {l}" : "")}\n"
+                + $"{Format.Plural(games.Count, "partie", "parties")} ensemble, la dernière le {Format.Short(games[0].Date)}\n"
+                + $"{Format.Plural(games.Count(m => m.Placement == 1), "victoire", "victoires")}, {Format.Plural(games.Count(m => m.Placement <= 10), "top 10", "tops 10")}\n"
+                + $"{Format.Plural(g.Sum(x => x.Mate.Kills), "élimination", "éliminations")} de son côté, {Format.N(games.Sum(m => m.Kills))} du tien\n"
+                + $"{Format.N(games.Sum(m => m.MyChests + m.TeamChests))} coffres ouverts ou cassés ensemble");
+        }).ToList();
+        MatesBlock.Visibility = mates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        MatesCaption.Text = $"Les joueurs avec qui tu as le plus joué, sur tes {Format.Plural(teamGames.Count, "partie", "parties")} en équipe. "
+            + "Une victoire est un top 1. Survole un joueur pour le détail.";
+        MatesHint.Text = "Coffres : par partie, les tiens et ceux de toute ton équipe, car le replay ne les compte pas joueur par joueur. "
+            + "Ta note : ta note moyenne dans les parties avec ce joueur.";
     }
 
     /// Tableau des dernières parties : chaque chiffre coloré par rapport à tes autres parties, du violet sombre au lilas clair.

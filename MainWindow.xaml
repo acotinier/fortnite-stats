@@ -224,6 +224,74 @@
                         </StackPanel>
                     </Grid>
                     </Grid>
+
+                    <!-- Tes coéquipiers les plus fréquents -->
+                    <StackPanel x:Name="MatesBlock" Margin="0,52,0,0">
+                        <TextBlock Text="Tes coéquipiers" Style="{StaticResource Heading}" FontSize="30" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="MatesCaption" Style="{StaticResource Caption}"/>
+                        <Grid Margin="0,0,0,6" TextElement.Foreground="{StaticResource Muted}" TextElement.FontSize="13">
+                            <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" MinWidth="150"/><ColumnDefinition Width="60"/><ColumnDefinition Width="1.5*"/>
+                            <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="86"/><ColumnDefinition Width="80"/>
+                            <ColumnDefinition Width="80"/><ColumnDefinition Width="80"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Joueur" Margin="14,0"/>
+                            <TextBlock Grid.Column="1" Text="Parties" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Column="2" Text="Victoires" Margin="18,0,0,0"/>
+                            <TextBlock Grid.Column="3" Text="Top 10" Margin="18,0,0,0"/>
+                            <TextBlock Grid.Column="4" Text="Place moy." HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Column="5" Text="Ses élims" HorizontalAlignment="Right" ToolTip="Ses éliminations par partie avec toi"/>
+                            <TextBlock Grid.Column="6" Text="Coffres" HorizontalAlignment="Right" ToolTip="Coffres par partie, les tiens plus ceux de l'équipe"/>
+                            <TextBlock Grid.Column="7" Text="Ta note" HorizontalAlignment="Right" Margin="0,0,14,0" ToolTip="Ta note moyenne dans les parties avec ce joueur"/>
+                        </Grid>
+                        <ItemsControl x:Name="Mates">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{StaticResource Panel}" CornerRadius="8" Margin="0,0,0,4" Padding="0,9" ToolTip="{Binding Tip}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="2*" MinWidth="150"/><ColumnDefinition Width="60"/><ColumnDefinition Width="1.5*"/>
+                            <ColumnDefinition Width="1.5*"/><ColumnDefinition Width="86"/><ColumnDefinition Width="80"/>
+                            <ColumnDefinition Width="80"/><ColumnDefinition Width="80"/>
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Margin="14,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Text="{Binding Split}" Style="{StaticResource Label}" FontSize="13"/>
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding Games}" FontFamily="{StaticResource Display}" FontWeight="Bold" FontSize="24"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                            <DockPanel Grid.Column="2" Margin="18,0,12,0" VerticalAlignment="Center">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding WinText}" Width="44" TextAlignment="Right" FontWeight="Medium"/>
+                                                <Grid Height="8" Margin="0,0,10,0">
+                                                    <Border Background="{StaticResource Raised}" CornerRadius="4"/>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding WinBar}"/><ColumnDefinition Width="{Binding WinRest}"/></Grid.ColumnDefinitions>
+                                                        <Border Background="{StaticResource Gold}" CornerRadius="4"/>
+                                                    </Grid>
+                                                </Grid>
+                                            </DockPanel>
+                                            <DockPanel Grid.Column="3" Margin="18,0,12,0" VerticalAlignment="Center">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding TopText}" Width="44" TextAlignment="Right" FontWeight="Medium"/>
+                                                <Grid Height="8" Margin="0,0,10,0">
+                                                    <Border Background="{StaticResource Raised}" CornerRadius="4"/>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding TopBar}"/><ColumnDefinition Width="{Binding TopRest}"/></Grid.ColumnDefinitions>
+                                                        <Border Background="{StaticResource Fg}" CornerRadius="4"/>
+                                                    </Grid>
+                                                </Grid>
+                                            </DockPanel>
+                                            <TextBlock Grid.Column="4" Text="{Binding Place}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="Medium"/>
+                                            <TextBlock Grid.Column="5" Text="{Binding Kills}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="Medium"/>
+                                            <TextBlock Grid.Column="6" Text="{Binding Chests}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="Medium"/>
+                                            <TextBlock Grid.Column="7" Text="{Binding Score}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0"
+                                                       FontFamily="{StaticResource Display}" FontWeight="Bold" FontSize="22"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock x:Name="MatesHint" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
+                    </StackPanel>
                 </StackPanel>
 
                 <!-- ============ Coffres ============ -->

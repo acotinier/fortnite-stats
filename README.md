@@ -17,6 +17,8 @@ Fortnite enregistre chacune de tes parties dans un fichier `.replay`, mais le je
 
 **Ta forme dans le temps.** Chaque partie reçoit une note sur 100 : ta place compte pour 30 %, tes éliminations, tes dégâts et tes coffres pour 20 % chacun, tes assistances pour 10 %, chaque critère comparé à tes autres parties. Une courbe suit cette note avec sa moyenne sur 5 parties. Dessous, le tableau de tes 12 dernières parties colore chaque chiffre par rapport à toutes tes parties : plus la case est claire, mieux c'est. Suivent tes armes les plus efficaces, tes records et tes résultats par mode.
 
+**Tes coéquipiers.** Les joueurs avec qui tu joues le plus : nombre de parties ensemble en duo, trio ou escouade, part de victoires et de tops 10, place moyenne, ses éliminations par partie, coffres de l'équipe par partie et ta note moyenne avec chacun.
+
 **La page Coffres**, à la manière de [fortnite-chest-counter](https://github.com/Jose-AE/fortnite-chest-counter) :
 
 - le total de tes coffres, ouverts ou cassés, avec ceux de tes coéquipiers, ton rythme de fouille et la chance d'obtenir le jeton de la boutique (1 sur 137 500 par coffre) ;
