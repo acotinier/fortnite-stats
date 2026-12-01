@@ -50,6 +50,16 @@ Fortnite enregistre chacune de tes parties dans un fichier `.replay`, mais le je
 
 **Des nouvelles parties sans relancer l'app.** Le bouton **Chercher de nouvelles parties** (ou F5) lit les replays enregistrés depuis l'ouverture de l'app.
 
+**Pendant que tu joues.** L'app détecte le lancement de Fortnite : tant que le jeu tourne, elle cherche un nouveau replay toutes les 5 minutes (et une dernière fois à sa fermeture), et affiche un petit overlay avec ta session du jour à côté de tes chiffres globaux (ceux de tous les replays lus). L'overlay laisse passer les clics et ne touche pas au jeu ; il demande le mode **plein écran fenêtré**. L'app doit rester ouverte. Le bouton **Afficher l'overlay**, en bas à gauche, permet aussi de l'essayer sans lancer le jeu.
+
+| Raccourci | Effet |
+| --- | --- |
+| **Ctrl+Maj+O** | afficher ou masquer l'overlay |
+| **Ctrl+Maj+C** | passer en mode compact, une colonne très fine collée au bord de l'écran, et en revenir |
+| **Ctrl+Maj+P** | mode déplacement : glisse le panneau, règle l'opacité à la molette, puis refais le raccourci |
+
+La position, la forme et l'opacité sont retenues. Les deux derniers raccourcis ne sont actifs que quand l'overlay est affiché.
+
 **Toujours à jour.** Au démarrage, l'app regarde si une version plus récente est sortie. Si oui, un encart apparaît en bas à gauche : **Mettre à jour** télécharge la nouvelle version, remplace l'exe et relance l'app, sans toucher à ton historique.
 
 **Un historique qui ne s'efface pas.** Fortnite supprime les anciens replays au fil des parties. L'app garde chaque partie lue, même quand son fichier a disparu.
@@ -101,7 +111,7 @@ Le résultat est un `.exe` autonome dans `dist/`. Depuis Linux ou macOS, ajoute 
 dist/FortniteStats.exe --anonymize --shot capture.png <élément de la liste> <hauteur de fenêtre>
 ```
 
-L'élément 0 est la vue d'ensemble, 1 la page Coffres, 2 la page Carrière, les suivants les parties. Options : `--wide` pour une fenêtre agrandie, `--scroll=<pixels>` pour descendre dans la page, `--chests` pour filtrer une partie sur ses coffres, `--lifetime` pour la carrière au lieu de la saison, `--loading` pour l'écran de chargement.
+L'élément 0 est la vue d'ensemble, 1 la page Coffres, 2 la page Carrière, les suivants les parties. Options : `--wide` pour une fenêtre agrandie, `--scroll=<pixels>` pour descendre dans la page, `--chests` pour filtrer une partie sur ses coffres, `--lifetime` pour la carrière au lieu de la saison, `--loading` pour l'écran de chargement, `--overlay` pour le panneau affiché par-dessus le jeu (avec `--compact` pour sa forme fine).
 
 ## Crédits
 

@@ -66,9 +66,33 @@
                         </StackPanel>
                     </StackPanel>
                 </Border>
+                <!-- L'overlay, annoncé une fois : « Compris » le range pour de bon -->
+                <Border x:Name="OverlayBanner" Visibility="Collapsed" Background="{StaticResource Raised}" BorderBrush="{StaticResource Storm}"
+                        BorderThickness="1" CornerRadius="10" Padding="14,12" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="Nouveau : l'overlay en jeu" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Hint}" Foreground="{StaticResource Muted}" Margin="0,2,0,10"
+                                   Text="Tes stats par-dessus Fortnite, en plein écran fenêtré. Ctrl+Maj+O l'affiche, Ctrl+Maj+C le rend compact, Ctrl+Maj+P le déplace et règle l'opacité."/>
+                        <StackPanel Orientation="Horizontal">
+                            <Button Style="{StaticResource Ghost}" Click="OnToggleOverlay">
+                                <TextBlock Text="Essayer" FontWeight="SemiBold"/>
+                            </Button>
+                            <Button Style="{StaticResource Ghost}" Click="OnOverlaySeen" Margin="8,0,0,0">
+                                <TextBlock Text="Compris"/>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+                <TextBlock x:Name="GameStatus" Style="{StaticResource Hint}"/>
+                <TextBlock x:Name="OverlayHint" Style="{StaticResource Hint}" Margin="0,0,0,10"
+                           Text="Overlay : Ctrl+Maj+O afficher ou masquer, Ctrl+Maj+C compact, Ctrl+Maj+P déplacer et régler l'opacité."/>
                 <Button x:Name="RefreshButton" Style="{StaticResource Ghost}" Click="OnRefresh" HorizontalAlignment="Left"
                         ToolTip="Lit les replays enregistrés depuis le lancement de l'app (F5)">
                     <TextBlock Text="Chercher de nouvelles parties"/>
+                </Button>
+                <Button Style="{StaticResource Ghost}" Click="OnToggleOverlay" HorizontalAlignment="Left" Margin="0,8,0,0"
+                        ToolTip="Ctrl+Maj+O. Fortnite doit être en plein écran fenêtré.">
+                    <TextBlock x:Name="OverlayButtonText" Text="Afficher l'overlay"/>
                 </Button>
                 <TextBlock x:Name="Status" Style="{StaticResource Hint}" Margin="0,8,0,0"/>
                 <TextBlock x:Name="VersionText" Style="{StaticResource Hint}" Margin="0,4,0,0"/>

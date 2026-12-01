@@ -84,6 +84,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _overlay = new(_career);
         Form.MatchClicked += Open;
         ChestForm.MatchClicked += Open;
         SourceInitialized += (_, _) => DarkTitleBar();
@@ -94,7 +95,7 @@ public partial class MainWindow : Window
             if (Environment.GetCommandLineArgs().Contains("--update-now")) { await UpdateNow(); return; }
             _ = MapView.EnsureIsland().ContinueWith(_ => Dispatcher.Invoke(() => { Map.InvalidateVisual(); ChestMap.InvalidateVisual(); }));
             await Load();
-            if (!Environment.GetCommandLineArgs().Contains("--shot")) _ = CheckUpdate();
+            if (!Environment.GetCommandLineArgs().Contains("--shot")) { _ = CheckUpdate(); StartGameWatch(); }
             await Screenshot();
         };
     }
@@ -102,23 +103,34 @@ public partial class MainWindow : Window
     // ---------- Lecture des replays ----------
 
     /// Lit les replays nouveaux ou modifiés, puis remplit l'app en gardant la page ouverte.
-    async Task Load()
+    /// En automatique : sans écran de chargement, et rien ne bouge s'il n'y a rien de neuf.
+    async Task Load(bool auto = false)
     {
         if (_loading) return;
         _loading = true;
         RefreshButton.IsEnabled = false;
-        Status.Text = "Recherche de nouvelles parties…";
+        if (!auto) Status.Text = "Recherche de nouvelles parties…";
         try
         {
-            var progress = new Progress<Library.Step>(ShowProgress);
-            var (matches, added, failed) = await Task.Run(() => Library.Refresh(progress));
-            if (Environment.GetCommandLineArgs().Contains("--anonymize")) Anonymize(matches);
-            _matches = matches;
-            Populate();
-            Status.Text = matches.Count == 0
-                ? $"Aucun replay dans {Library.ReplayDir}. Active l'enregistrement des replays dans les réglages de Fortnite (onglet Jeu), joue une partie, puis cherche de nouvelles parties."
-                : (added == 0 ? "Aucune nouvelle partie." : $"{Format.Plural(added, "nouvelle partie", "nouvelles parties")}.")
-                  + (failed > 0 ? $" {Format.Plural(failed, "replay illisible", "replays illisibles")} pour l'instant : une partie encore en cours, sans doute." : "");
+            var progress = auto ? null : new Progress<Library.Step>(ShowProgress);
+            var skipLive = auto && _gameRunning;
+            var (matches, added, failed, read) = await Task.Run(() => Library.Refresh(progress, skipLive));
+            if (auto && read == 0)
+            {
+                _overlay.Set(_complete);   // l'heure de vérification, et la session qui change à minuit
+            }
+            else
+            {
+                if (Environment.GetCommandLineArgs().Contains("--anonymize")) Anonymize(matches);
+                _matches = matches;
+                var scroll = Scroll.VerticalOffset;
+                Populate();
+                if (auto) Scroll.ScrollToVerticalOffset(scroll);
+                Status.Text = matches.Count == 0
+                    ? $"Aucun replay dans {Library.ReplayDir}. Active l'enregistrement des replays dans les réglages de Fortnite (onglet Jeu), joue une partie, puis cherche de nouvelles parties."
+                    : (added == 0 ? "Aucune nouvelle partie." : $"{Format.Plural(added, "nouvelle partie", "nouvelles parties")}.")
+                      + (failed > 0 ? $" {Format.Plural(failed, "replay illisible", "replays illisibles")} pour l'instant : une partie encore en cours, sans doute." : "");
+            }
         }
         catch (Exception e)
         {
@@ -233,6 +245,7 @@ public partial class MainWindow : Window
 
         ShowOverview(_complete);
         ShowChests(_complete);
+        _overlay.Set(_complete);
         if (selectedMatch is not null && _items.FirstOrDefault(i => i.Match.Date == selectedMatch.Date) is { } again) Nav.SelectedItem = again;
         else Pages.SelectedItem = pages.FirstOrDefault(p => p.Title == (selected as PageItem)?.Title) ?? pages[0];
     }
@@ -698,6 +711,7 @@ public partial class MainWindow : Window
 
     // Capture : FortniteStats.exe --shot image.png [élément de la liste] [hauteur] [--loading] [--chests] [--anonymize]
     // L'élément 0 est la vue d'ensemble, 1 la page Coffres, 2 la page Carrière, puis les parties.
+    // --overlay capture le panneau affiché par-dessus le jeu, --compact dans sa forme fine.
     // --chests filtre la partie sur ses coffres ; --lifetime montre la carrière au lieu de la saison.
     async Task Screenshot()
     {
@@ -714,6 +728,11 @@ public partial class MainWindow : Window
         if (CareerPage.Visibility == Visibility.Visible) await ShowCareer();
         if (args.Length >= 5) Height = int.Parse(args[4]);
         if (all.Contains("--wide")) { WindowState = WindowState.Maximized; await Task.Delay(300); }
+        if (all.Contains("--overlay"))
+        {
+            if (all.Contains("--compact")) { _career.OverlayCompact = true; _overlay.Apply(); }   // sans l'enregistrer
+            _overlay.Show();
+        }
         if (all.FirstOrDefault(a => a.StartsWith("--scroll=")) is { } scroll) { UpdateLayout(); Scroll.ScrollToVerticalOffset(double.Parse(scroll[9..])); }
         if (all.Contains("--loading") && _items.FirstOrDefault(i => i.Match.Complete) is { } sample) ShowProgress(new Library.Step(23, 38, sample.Match));
         await MapView.EnsureIsland();
@@ -721,8 +740,9 @@ public partial class MainWindow : Window
         ChestMap.InvalidateVisual();
         await Dispatcher.InvokeAsync(UpdateLayout, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         await Task.Delay(800);
-        var bmp = new RenderTargetBitmap((int)Root.ActualWidth, (int)Root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-        bmp.Render(Root);
+        var target = all.Contains("--overlay") ? (FrameworkElement)_overlay.Content : Root;
+        var bmp = new RenderTargetBitmap((int)target.ActualWidth, (int)target.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(target);
         using (var f = File.Create(args[2])) new PngBitmapEncoder { Frames = { BitmapFrame.Create(bmp) } }.Save(f);
         Close();
     }

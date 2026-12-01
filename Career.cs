@@ -23,6 +23,11 @@ public static class Career
     {
         public string? ApiKey { get; set; }
         public string? Player { get; set; }
+        public double? OverlayLeft { get; set; }      // null : à droite de l'écran
+        public double? OverlayTop { get; set; }
+        public double OverlayOpacity { get; set; } = 0.6;
+        public bool OverlayCompact { get; set; }
+        public bool OverlaySeen { get; set; }         // l'annonce de l'overlay a été fermée
 
         static readonly string FilePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FortniteStats", "settings.json");

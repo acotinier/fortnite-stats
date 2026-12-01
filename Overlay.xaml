@@ -1,0 +1,48 @@
+<Window x:Class="FortniteStats.Overlay"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Fortnite Stats, overlay" SizeToContent="WidthAndHeight"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent" ResizeMode="NoResize"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False"
+        FontFamily="{StaticResource Body}" Foreground="{StaticResource Fg}" FontSize="12">
+    <Border x:Name="Panel" Background="{StaticResource Night}" CornerRadius="8" BorderThickness="1" BorderBrush="Transparent">
+        <StackPanel>
+            <!-- Normal : la session du jour à côté de tout l'historique -->
+            <StackPanel x:Name="Full" Width="180" Margin="10,7">
+                <Grid TextElement.Foreground="{StaticResource Muted}" TextElement.FontSize="10">
+                    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="40"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="1" Text="Jour" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Column="2" Text="Global" HorizontalAlignment="Right"/>
+                </Grid>
+                <ItemsControl x:Name="Rows">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="40"/><ColumnDefinition Width="48"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Label}" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Today}" HorizontalAlignment="Right" FontFamily="{StaticResource Display}" FontWeight="Bold" FontSize="15"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Total}" HorizontalAlignment="Right" FontFamily="{StaticResource Display}" FontWeight="Bold" FontSize="15"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock x:Name="Last" Foreground="{StaticResource Muted}" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                <TextBlock x:Name="MoveHint" Visibility="Collapsed" Foreground="{StaticResource Gold}" FontSize="10" TextWrapping="Wrap" Margin="0,3,0,0"
+                           Text="Glisse pour déplacer, molette pour l'opacité. Ctrl+Maj+P pour finir."/>
+            </StackPanel>
+
+            <!-- Compact : une colonne très fine sur le côté. Chiffre du jour, puis global en dessous -->
+            <ItemsControl x:Name="Thin" Width="44" Margin="0,3" Visibility="Collapsed">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <StackPanel Margin="0,3">
+                            <TextBlock Text="{Binding Today}" HorizontalAlignment="Center" FontFamily="{StaticResource Display}" FontWeight="Bold" FontSize="18"/>
+                            <TextBlock Text="{Binding Label}" HorizontalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="9" Margin="0,-3,0,0"/>
+                            <TextBlock Text="{Binding Total}" HorizontalAlignment="Center" Foreground="{StaticResource Muted}" FontSize="10"/>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</Window>

@@ -203,13 +203,15 @@ public static class Library
 
     /// Charge l'historique, analyse les replays nouveaux ou modifiés, sauvegarde.
     /// Les parties restent dans l'historique même quand Fortnite efface le fichier.
-    public static (List<Match> Matches, int Added, int Failed) Refresh(IProgress<Step>? progress = null)
+    /// skipLive : pendant que le jeu tourne, un fichier modifié à l'instant est sans doute la partie en cours.
+    public static (List<Match> Matches, int Added, int Failed, int Read) Refresh(IProgress<Step>? progress = null, bool skipLive = false)
     {
         var history = Load();
         // Une partie lue par une version plus ancienne est relue tant que son fichier existe ; sinon elle est gardée telle quelle.
         var known = history.Values.Where(m => m.Version == ReplayParser.Version).Select(m => (m.File, m.Size, m.Modified)).ToHashSet();
         var files = Directory.Exists(ReplayDir) ? new DirectoryInfo(ReplayDir).GetFiles("*.replay") : [];
-        var todo = files.Where(f => !known.Contains((f.Name, f.Length, f.LastWriteTimeUtc.Ticks))).ToList();
+        var todo = files.Where(f => !known.Contains((f.Name, f.Length, f.LastWriteTimeUtc.Ticks))
+            && !(skipLive && DateTime.UtcNow - f.LastWriteTimeUtc < TimeSpan.FromSeconds(90))).ToList();
 
         var parsed = new ConcurrentBag<Match>();
         int done = 0, failed = 0;
@@ -236,7 +238,7 @@ public static class Library
             System.IO.File.WriteAllText(CachePath + ".tmp", JsonSerializer.Serialize(list));
             System.IO.File.Move(CachePath + ".tmp", CachePath, true);
         }
-        return (list, added, failed);
+        return (list, added, failed, parsed.Count);
     }
 
     static Dictionary<long, Match> Load()
