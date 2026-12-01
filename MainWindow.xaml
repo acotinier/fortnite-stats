@@ -33,6 +33,21 @@
                            FontSize="32" TextTrimming="CharacterEllipsis"/>
                 <TextBlock x:Name="PlayerLevel" Style="{StaticResource Label}"/>
             </StackPanel>
+            <!-- Les pages : toujours visibles, hors de la liste qui défile -->
+            <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,0,0,10" Margin="0,0,0,2">
+                <ListBox x:Name="Pages" Background="Transparent" Foreground="{StaticResource Fg}" BorderThickness="0"
+                         ItemContainerStyle="{StaticResource NavItem}" SelectionChanged="OnNavigate"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding Sub}" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding Title}" FontFamily="{StaticResource Display}" FontWeight="SemiBold" FontSize="20"/>
+                            </DockPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
             <StackPanel DockPanel.Dock="Bottom" Margin="22,10,22,16">
                 <!-- Une version plus récente est sortie -->
                 <Border x:Name="UpdateBanner" Visibility="Collapsed" Background="{StaticResource Raised}" BorderBrush="{StaticResource Gold}"
@@ -79,12 +94,6 @@
                     </GroupStyle>
                 </ListBox.GroupStyle>
                 <ListBox.Resources>
-                    <DataTemplate DataType="{x:Type local:PageItem}">
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding Sub}" Style="{StaticResource Label}" FontSize="13" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding Title}" FontFamily="{StaticResource Display}" FontWeight="SemiBold" FontSize="20"/>
-                        </DockPanel>
-                    </DataTemplate>
                     <DataTemplate DataType="{x:Type local:MatchItem}">
                         <Grid Opacity="{Binding Opacity}">
                             <Grid.ColumnDefinitions>

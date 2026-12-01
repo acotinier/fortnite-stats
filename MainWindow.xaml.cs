@@ -201,7 +201,7 @@ public partial class MainWindow : Window
     /// Remplit la colonne de gauche et les pages, en gardant la page ou la partie ouverte.
     void Populate()
     {
-        var selected = Nav.SelectedItem;
+        var selected = Pages.SelectedItem ?? Nav.SelectedItem;
         var selectedMatch = (selected as MatchItem)?.Match;
         _complete = _matches.Where(m => m.Complete).ToList();
         _rates = Perf.Rate(_complete);
@@ -222,23 +222,28 @@ public partial class MainWindow : Window
                 : $"{m.Date:HH:mm}, replay incomplet",
             Opacity: m.Complete ? 1 : 0.55)).ToList();
 
-        var pages = new object[] { _overviewPage with { Sub = $"{_complete.Count}" }, _chestPage with { Sub = Format.N(_complete.Sum(m => m.MyChests)) } };
-        var view = new ListCollectionView(pages.Concat(_items).ToList());
+        // Les pages restent fixes en haut ; seule la liste des parties défile.
+        var pages = new[] { _overviewPage with { Sub = $"{_complete.Count}" }, _chestPage with { Sub = Format.N(_complete.Sum(m => m.MyChests)) } };
+        Pages.ItemsSource = pages;
+        var view = new ListCollectionView(_items);
         view.GroupDescriptions.Add(new PropertyGroupDescription(null, new DayGroup()));
         Nav.ItemsSource = view;
 
         ShowOverview(_complete);
         ShowChests(_complete);
-        Nav.SelectedItem = selectedMatch is not null ? _items.FirstOrDefault(i => i.Match.Date == selectedMatch.Date) ?? pages[0]
-            : selected is PageItem { Title: "Coffres" } ? pages[1] : pages[0];
+        if (selectedMatch is not null && _items.FirstOrDefault(i => i.Match.Date == selectedMatch.Date) is { } again) Nav.SelectedItem = again;
+        else Pages.SelectedItem = selected is PageItem { Title: "Coffres" } ? pages[1] : pages[0];
     }
 
+    /// Deux listes, une seule sélection : choisir une page désélectionne la partie, et inversement.
     void OnNavigate(object sender, SelectionChangedEventArgs e)
     {
-        if (Nav.SelectedItem is null) return;
+        var list = (ListBox)sender;
+        if (list.SelectedItem is null) return;
+        (list == Pages ? Nav : Pages).SelectedItem = null;
         Scroll.ScrollToTop();
-        var match = (Nav.SelectedItem as MatchItem)?.Match;
-        var page = (Nav.SelectedItem as PageItem)?.Title;
+        var match = (list.SelectedItem as MatchItem)?.Match;
+        var page = (list.SelectedItem as PageItem)?.Title;
         Overview.Visibility = page == "Vue d'ensemble" ? Visibility.Visible : Visibility.Collapsed;
         ChestPage.Visibility = page == "Coffres" ? Visibility.Visible : Visibility.Collapsed;
         Detail.Visibility = match is null ? Visibility.Collapsed : Visibility.Visible;
@@ -695,7 +700,11 @@ public partial class MainWindow : Window
         var args = all.Where(a => !a.StartsWith("--") || a == "--shot").ToArray();
         if (args.Length < 3 || args[1] != "--shot") return;
         if (all.Contains("--chests")) LayerChests.IsChecked = true;
-        if (args.Length >= 4) Nav.SelectedIndex = int.Parse(args[3]);
+        if (args.Length >= 4 && int.Parse(args[3]) is var index)
+        {
+            if (index < 2) Pages.SelectedIndex = index;
+            else Nav.SelectedIndex = index - 2;
+        }
         if (args.Length >= 5) Height = int.Parse(args[4]);
         if (all.Contains("--wide")) { WindowState = WindowState.Maximized; await Task.Delay(300); }
         if (all.FirstOrDefault(a => a.StartsWith("--scroll=")) is { } scroll) { UpdateLayout(); Scroll.ScrollToVerticalOffset(double.Parse(scroll[9..])); }
