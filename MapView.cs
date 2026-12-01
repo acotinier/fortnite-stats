@@ -47,6 +47,8 @@ public class MapView : FrameworkElement
         catch (Exception) { _loading = null; }   // nouvel essai au prochain affichage
     });
 
+    public enum Layer { All, Fights, Chests }
+
     record Marker(Point At, string Tip);
 
     Match? _match;
@@ -54,12 +56,13 @@ public class MapView : FrameworkElement
     readonly ToolTip _tip = new() { Placement = PlacementMode.Relative };
 
     IReadOnlyList<Spot> _spots = [];
-    bool _chestFocus, _onIsland;
+    bool _onIsland;
+    Layer _layer;
 
     public Match? Match { get => _match; set { _match = value; _spots = []; InvalidateVisual(); } }
 
-    /// Mode coffres : les coffres sont numérotés dans l'ordre d'ouverture, les combats s'effacent.
-    public bool ChestFocus { get => _chestFocus; set { _chestFocus = value; InvalidateVisual(); } }
+    /// Ce que la carte montre : tout, les combats seuls, ou les coffres seuls, numérotés dans l'ordre de fouille.
+    public Layer Show { get => _layer; set { _layer = value; InvalidateVisual(); } }
 
     /// Tous les coffres de plusieurs parties sur une même carte ; onIsland : toutes jouées sur l'île calée.
     public void ShowSpots(IReadOnlyList<Spot> spots, bool onIsland)
@@ -170,12 +173,12 @@ public class MapView : FrameworkElement
             _markers.Add(new(jump, "Saut du bus"));
         }
 
-        for (int i = 0; i < m.Chests.Count; i++)
+        for (int i = 0; i < (_layer == Layer.Fights ? 0 : m.Chests.Count); i++)
         {
             var c = m.Chests[i];
             var p = S(c.X, c.Y);
             var tip = $"{(c.T > 0 ? Format.Clock(c.T) + "  " : "")}Coffre n° {i + 1}, {(c.Broken ? "cassé" : "ouvert")}";
-            if (_chestFocus)
+            if (_layer == Layer.Chests)
             {
                 // Numéro dans l'ordre d'ouverture : on lit l'itinéraire de fouille.
                 var n = new FormattedText($"{i + 1}", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
@@ -188,7 +191,7 @@ public class MapView : FrameworkElement
             _markers.Add(new(p, tip));
         }
 
-        foreach (var e in _chestFocus ? [] : actions)
+        foreach (var e in _layer == Layer.Chests ? [] : actions)
         {
             var mine = e.Kind is "knock" or "elim";
             if (!mine && e.Kind is not ("knocked" or "died")) continue;
