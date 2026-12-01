@@ -70,6 +70,7 @@ public partial class MainWindow : Window
 
     readonly PageItem _overviewPage = new("Vue d'ensemble", "");
     readonly PageItem _chestPage = new("Coffres", "");
+    readonly PageItem _careerPage = new("Carrière", "");
     List<Match> _matches = [];
     List<Match> _complete = [];
     List<MatchItem> _items = [];
@@ -223,7 +224,8 @@ public partial class MainWindow : Window
             Opacity: m.Complete ? 1 : 0.55)).ToList();
 
         // Les pages restent fixes en haut ; seule la liste des parties défile.
-        var pages = new[] { _overviewPage with { Sub = $"{_complete.Count}" }, _chestPage with { Sub = Format.N(_complete.Sum(m => m.MyChests)) } };
+        var pages = new[] { _overviewPage with { Sub = $"{_complete.Count}" }, _chestPage with { Sub = Format.N(_complete.Sum(m => m.MyChests)) },
+            _careerPage with { Sub = CareerSub() } };
         Pages.ItemsSource = pages;
         var view = new ListCollectionView(_items);
         view.GroupDescriptions.Add(new PropertyGroupDescription(null, new DayGroup()));
@@ -232,7 +234,7 @@ public partial class MainWindow : Window
         ShowOverview(_complete);
         ShowChests(_complete);
         if (selectedMatch is not null && _items.FirstOrDefault(i => i.Match.Date == selectedMatch.Date) is { } again) Nav.SelectedItem = again;
-        else Pages.SelectedItem = selected is PageItem { Title: "Coffres" } ? pages[1] : pages[0];
+        else Pages.SelectedItem = pages.FirstOrDefault(p => p.Title == (selected as PageItem)?.Title) ?? pages[0];
     }
 
     /// Deux listes, une seule sélection : choisir une page désélectionne la partie, et inversement.
@@ -246,6 +248,8 @@ public partial class MainWindow : Window
         var page = (list.SelectedItem as PageItem)?.Title;
         Overview.Visibility = page == "Vue d'ensemble" ? Visibility.Visible : Visibility.Collapsed;
         ChestPage.Visibility = page == "Coffres" ? Visibility.Visible : Visibility.Collapsed;
+        CareerPage.Visibility = page == "Carrière" ? Visibility.Visible : Visibility.Collapsed;
+        if (page == "Carrière") _ = ShowCareer();
         Detail.Visibility = match is null ? Visibility.Collapsed : Visibility.Visible;
         if (match is not null) ShowMatch(match);
     }
@@ -693,18 +697,21 @@ public partial class MainWindow : Window
     }
 
     // Capture : FortniteStats.exe --shot image.png [élément de la liste] [hauteur] [--loading] [--chests] [--anonymize]
-    // L'élément 0 est la vue d'ensemble, 1 la page Coffres, puis les parties ; --chests filtre la partie sur ses coffres.
+    // L'élément 0 est la vue d'ensemble, 1 la page Coffres, 2 la page Carrière, puis les parties.
+    // --chests filtre la partie sur ses coffres ; --lifetime montre la carrière au lieu de la saison.
     async Task Screenshot()
     {
         var all = Environment.GetCommandLineArgs();
         var args = all.Where(a => !a.StartsWith("--") || a == "--shot").ToArray();
         if (args.Length < 3 || args[1] != "--shot") return;
         if (all.Contains("--chests")) LayerChests.IsChecked = true;
+        if (all.Contains("--lifetime")) WindowLifetime.IsChecked = true;
         if (args.Length >= 4 && int.Parse(args[3]) is var index)
         {
-            if (index < 2) Pages.SelectedIndex = index;
-            else Nav.SelectedIndex = index - 2;
+            if (index < 3) Pages.SelectedIndex = index;
+            else Nav.SelectedIndex = index - 3;
         }
+        if (CareerPage.Visibility == Visibility.Visible) await ShowCareer();
         if (args.Length >= 5) Height = int.Parse(args[4]);
         if (all.Contains("--wide")) { WindowState = WindowState.Maximized; await Task.Delay(300); }
         if (all.FirstOrDefault(a => a.StartsWith("--scroll=")) is { } scroll) { UpdateLayout(); Scroll.ScrollToVerticalOffset(double.Parse(scroll[9..])); }

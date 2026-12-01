@@ -439,6 +439,167 @@
                     </Grid>
                 </StackPanel>
 
+                <!-- ============ Carrière : stats officielles de fortnite-api.com ============ -->
+                <StackPanel x:Name="CareerPage" Visibility="Collapsed">
+                    <TextBlock Text="Carrière" Style="{StaticResource PageTitle}"/>
+
+                    <!-- Sans clé : le formulaire d'activation -->
+                    <StackPanel x:Name="CareerSetup" MaxWidth="620" HorizontalAlignment="Left">
+                        <TextBlock Style="{StaticResource Caption}"
+                                   Text="Ajoute tes statistiques officielles : toutes tes parties de la saison et de ta carrière, pas seulement celles dont tu as le replay. Elles viennent de fortnite-api.com, qui demande une clé gratuite."/>
+                        <TextBlock Text="Pseudo Epic" Style="{StaticResource Label}" Margin="0,8,0,6"/>
+                        <TextBox x:Name="PlayerBox" Style="{StaticResource Field}"/>
+                        <TextBlock Text="Clé API fortnite-api.com" Style="{StaticResource Label}" Margin="0,18,0,6"/>
+                        <PasswordBox x:Name="KeyBox" Style="{StaticResource SecretField}"/>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0"
+                                   Text="Connecte-toi avec Discord sur dash.fortnite-api.com, onglet Account, puis copie ta clé. Elle reste sur ton ordinateur et ne sert qu'à interroger fortnite-api.com."/>
+                        <StackPanel Orientation="Horizontal" Margin="0,20,0,0">
+                            <Button x:Name="ActivateButton" Style="{StaticResource Ghost}" Click="OnActivate" IsDefault="True">
+                                <TextBlock Text="Activer" FontWeight="SemiBold"/>
+                            </Button>
+                            <Button Style="{StaticResource Ghost}" Click="OnGetKey" Margin="8,0,0,0">
+                                <TextBlock Text="Obtenir une clé"/>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock x:Name="SetupError" Foreground="{StaticResource Hurt}" TextWrapping="Wrap" Margin="0,14,0,0"/>
+                    </StackPanel>
+
+                    <!-- Avec clé : les stats -->
+                    <StackPanel x:Name="CareerBody" Visibility="Collapsed">
+                        <DockPanel Margin="0,0,0,26">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Background="{StaticResource Panel}" CornerRadius="9" Padding="3" Margin="0,0,12,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="WindowSeason" Content="Saison" Style="{StaticResource Segment}" GroupName="Window" IsChecked="True" Checked="OnCareerFilter"/>
+                                        <RadioButton x:Name="WindowLifetime" Content="Carrière" Style="{StaticResource Segment}" GroupName="Window" Checked="OnCareerFilter"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border Background="{StaticResource Panel}" CornerRadius="9" Padding="3">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="InputAll" Content="Tous" Style="{StaticResource Segment}" GroupName="Input" IsChecked="True" Checked="OnCareerFilter"/>
+                                        <RadioButton x:Name="InputKeyboard" Content="Clavier-souris" Style="{StaticResource Segment}" GroupName="Input" Checked="OnCareerFilter"/>
+                                        <RadioButton x:Name="InputGamepad" Content="Manette" Style="{StaticResource Segment}" GroupName="Input" Checked="OnCareerFilter"/>
+                                        <RadioButton x:Name="InputTouch" Content="Tactile" Style="{StaticResource Segment}" GroupName="Input" Checked="OnCareerFilter"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="CareerWho" FontSize="18" FontWeight="Medium"/>
+                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                    <Grid Width="160" Height="8" VerticalAlignment="Center" Margin="0,0,10,0">
+                                        <Border Background="{StaticResource Raised}" CornerRadius="4"/>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition x:Name="PassDone"/><ColumnDefinition x:Name="PassLeft"/></Grid.ColumnDefinitions>
+                                            <Border Background="{StaticResource Gold}" CornerRadius="4"/>
+                                        </Grid>
+                                    </Grid>
+                                    <TextBlock x:Name="CareerPass" Style="{StaticResource Label}"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+
+                        <TextBlock x:Name="CareerStatus" Style="{StaticResource Caption}"/>
+
+                        <StackPanel x:Name="CareerStats">
+                            <ItemsControl x:Name="CareerFigures" ItemTemplate="{StaticResource FigureTemplate}" Margin="0,0,0,36">
+                                <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            </ItemsControl>
+
+                            <TextBlock Text="Par mode" Style="{StaticResource Heading}" FontSize="30" Margin="0,0,0,14"/>
+                            <Grid Margin="0,0,0,6" TextElement.Foreground="{StaticResource Muted}" TextElement.FontSize="13">
+                                <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.6*" MinWidth="150"/><ColumnDefinition Width="70"/><ColumnDefinition Width="80"/><ColumnDefinition Width="1.4*"/>
+                                <ColumnDefinition Width="1.4*"/><ColumnDefinition Width="80"/><ColumnDefinition Width="90"/><ColumnDefinition Width="80"/><ColumnDefinition Width="80"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Mode" Margin="14,0"/>
+                                <TextBlock Grid.Column="1" Text="Parties" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Column="2" Text="Victoires" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Column="3" Text="Part de victoires" Margin="18,0,0,0"/>
+                                <TextBlock Grid.Column="4" Text="Haut du classement" Margin="18,0,0,0"/>
+                                <TextBlock Grid.Column="5" Text="Élims" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Column="6" Text="Élims/partie" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Column="7" Text="Élims/mort" HorizontalAlignment="Right"/>
+                                <TextBlock Grid.Column="8" Text="Temps" HorizontalAlignment="Right" Margin="0,0,14,0"/>
+                            </Grid>
+                            <ItemsControl x:Name="CareerModes">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{StaticResource Panel}" CornerRadius="8" Margin="0,0,0,4" Padding="0,11" ToolTip="{Binding Tip}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.6*" MinWidth="150"/><ColumnDefinition Width="70"/><ColumnDefinition Width="80"/><ColumnDefinition Width="1.4*"/>
+                                <ColumnDefinition Width="1.4*"/><ColumnDefinition Width="80"/><ColumnDefinition Width="90"/><ColumnDefinition Width="80"/><ColumnDefinition Width="80"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Margin="14,0" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding Matches}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                           FontFamily="{StaticResource Display}" FontWeight="Bold" FontSize="22"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding Wins}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="Medium"/>
+                                                <DockPanel Grid.Column="3" Margin="18,0,12,0" VerticalAlignment="Center">
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding WinText}" Width="52" TextAlignment="Right" FontWeight="Medium"/>
+                                                    <Grid Height="8" Margin="0,0,10,0">
+                                                        <Border Background="{StaticResource Raised}" CornerRadius="4"/>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding WinBar}"/><ColumnDefinition Width="{Binding WinRest}"/></Grid.ColumnDefinitions>
+                                                            <Border Background="{StaticResource Gold}" CornerRadius="4"/>
+                                                        </Grid>
+                                                    </Grid>
+                                                </DockPanel>
+                                                <DockPanel Grid.Column="4" Margin="18,0,12,0" VerticalAlignment="Center">
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TopText}" Width="96" TextAlignment="Right" FontWeight="Medium"/>
+                                                    <Grid Height="8" Margin="0,0,10,0">
+                                                        <Border Background="{StaticResource Raised}" CornerRadius="4"/>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions><ColumnDefinition Width="{Binding TopBar}"/><ColumnDefinition Width="{Binding TopRest}"/></Grid.ColumnDefinitions>
+                                                            <Border Background="{StaticResource Fg}" CornerRadius="4"/>
+                                                        </Grid>
+                                                    </Grid>
+                                                </DockPanel>
+                                                <TextBlock Grid.Column="5" Text="{Binding Kills}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="Medium"/>
+                                                <TextBlock Grid.Column="6" Text="{Binding KillsPerMatch}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="Medium"/>
+                                                <TextBlock Grid.Column="7" Text="{Binding Kd}" HorizontalAlignment="Right" VerticalAlignment="Center" FontWeight="Medium"/>
+                                                <TextBlock Grid.Column="8" Text="{Binding Time}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" FontWeight="Medium"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,44"
+                                       Text="Haut du classement : top 10 en solo, top 5 en duo, top 3 en trio et escouade, les seuils que compte Epic. Les trios sont comptés avec les escouades."/>
+
+                            <StackPanel x:Name="CompareBlock">
+                                <TextBlock Text="Ta saison et tes replays" Style="{StaticResource Heading}" FontSize="30" Margin="0,0,0,4"/>
+                                <TextBlock x:Name="CompareCaption" Style="{StaticResource Caption}"/>
+                                <Grid Width="640" HorizontalAlignment="Left" Margin="0,0,0,6" TextElement.Foreground="{StaticResource Muted}" TextElement.FontSize="13">
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="1" Text="Toute la saison" HorizontalAlignment="Right"/>
+                                    <TextBlock Grid.Column="2" Text="Tes replays" HorizontalAlignment="Right"/>
+                                </Grid>
+                                <ItemsControl x:Name="Compare" Width="640" HorizontalAlignment="Left">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="0,9">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Label}" Foreground="{StaticResource Muted}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding Official}" HorizontalAlignment="Right" FontWeight="Medium"/>
+                                                    <TextBlock Grid.Column="2" Text="{Binding Replays}" HorizontalAlignment="Right" FontWeight="Medium"/>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,40,0,0">
+                            <Button x:Name="CareerRefresh" Style="{StaticResource Ghost}" Click="OnCareerRefresh"><TextBlock Text="Actualiser"/></Button>
+                            <Button Style="{StaticResource Ghost}" Click="OnCareerEdit" Margin="8,0,0,0"><TextBlock Text="Changer de pseudo ou de clé"/></Button>
+                            <Button Style="{StaticResource Ghost}" Click="OnCareerOff" Margin="8,0,0,0"><TextBlock Text="Désactiver"/></Button>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Hint}" Margin="0,8,0,0" Text="Source : fortnite-api.com. Epic met à jour ces chiffres quelques minutes après chaque partie."/>
+                    </StackPanel>
+                </StackPanel>
+
                 <!-- ============ Détail d'une partie ============ -->
                 <StackPanel x:Name="Detail" Visibility="Collapsed">
                     <Grid Margin="0,-12,0,22">

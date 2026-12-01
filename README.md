@@ -31,6 +31,10 @@ Fortnite enregistre chacune de tes parties dans un fichier `.replay`, mais le je
 
 ![La page Coffres](docs/chests.png)
 
+**Ta carrière, en option.** Avec une clé gratuite de [fortnite-api.com](https://dash.fortnite-api.com), la page Carrière ajoute tes statistiques officielles : toutes tes parties, pas seulement celles dont tu as le replay. Saison en cours ou toute ta carrière, tous appareils ou clavier-souris, manette, tactile : parties, victoires, éliminations, élims par mort, temps de jeu, joueurs survécus, niveau du passe de combat, et le détail par mode avec le haut du classement. Une comparaison montre aussi si tes replays donnent une image fidèle de ta saison.
+
+![La page Carrière](docs/career.png)
+
 **Le détail de chaque partie.**
 
 - Ta place, le mode de jeu, la date, la durée et la note de la partie.
@@ -74,6 +78,8 @@ L'app n'accède à internet que pour deux choses, sans rien envoyer qui te conce
 - télécharger une fois l'image de l'île depuis [fortnite-api.com](https://fortnite-api.com) ; sans connexion, la carte s'affiche sur un simple quadrillage ;
 - demander à GitHub, à chaque lancement, le numéro de la dernière version, puis télécharger la mise à jour si tu cliques sur **Mettre à jour**.
 
+Si tu actives la page Carrière, l'app interroge aussi fortnite-api.com avec ton pseudo Epic et ta clé API, quand tu ouvres la page. La clé est enregistrée dans `%LOCALAPPDATA%\FortniteStats\settings.json` ; **Désactiver** l'efface.
+
 ## Limites connues
 
 - **La carte est calée sur l'île de la saison 43.** Pour les parties d'une autre saison, le trajet s'affiche sans l'image de l'île.
@@ -95,7 +101,7 @@ Le résultat est un `.exe` autonome dans `dist/`. Depuis Linux ou macOS, ajoute 
 dist/FortniteStats.exe --anonymize --shot capture.png <élément de la liste> <hauteur de fenêtre>
 ```
 
-L'élément 0 est la vue d'ensemble, 1 la page Coffres, les suivants les parties. Options : `--wide` pour une fenêtre agrandie, `--scroll=<pixels>` pour descendre dans la page, `--chests` pour filtrer une partie sur ses coffres, `--loading` pour l'écran de chargement.
+L'élément 0 est la vue d'ensemble, 1 la page Coffres, 2 la page Carrière, les suivants les parties. Options : `--wide` pour une fenêtre agrandie, `--scroll=<pixels>` pour descendre dans la page, `--chests` pour filtrer une partie sur ses coffres, `--lifetime` pour la carrière au lieu de la saison, `--loading` pour l'écran de chargement.
 
 ## Crédits
 
