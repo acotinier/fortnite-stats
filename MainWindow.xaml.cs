@@ -233,7 +233,9 @@ public partial class MainWindow : Window
     /// Fenêtre large : le contenu prend toute la largeur et passe sur trois colonnes, pour tout voir sans défiler.
     void OnResize(object sender, SizeChangedEventArgs e)
     {
-        var width = Scroll.ViewportWidth - 104;   // moins les marges du contenu
+        // Taille réelle de la zone : la taille « visible » du ScrollViewer n'est pas encore à jour quand la fenêtre change de taille.
+        var width = Scroll.ActualWidth - 8 - 104;   // moins la barre de défilement et les marges du contenu
+        var height = Scroll.ActualHeight;
         if (width <= 0) return;
         var wide = width >= 1300;
         // Calé à gauche, le contenu prendrait la largeur de ce qu'il contient : on lui donne celle de la fenêtre.
@@ -242,7 +244,7 @@ public partial class MainWindow : Window
         GridLength Px(double v) => new(v);
 
         // Une partie : carte à la hauteur de l'écran | chiffres | équipe puis déroulé.
-        var map = Math.Max(420, Math.Min(Scroll.ViewportHeight - 330, Math.Min(760, width * 0.45)));
+        var map = Math.Max(420, Math.Min(height - 330, Math.Min(760, width * 0.45)));
         MapCol.Width = wide ? Px(map) : new GridLength(11, GridUnitType.Star);
         MapCol.MaxWidth = wide ? double.PositiveInfinity : 620;
         StatsCol.Width = wide ? star : new GridLength(9, GridUnitType.Star);
@@ -267,7 +269,7 @@ public partial class MainWindow : Window
         ChestDaysCol.Width = wide ? star : new GridLength(9, GridUnitType.Star);
 
         // Coffres : carte | par jour | records.
-        ChestMapCol.Width = wide ? Px(Math.Max(420, Math.Min(Scroll.ViewportHeight - 160, Math.Min(640, width * 0.4)))) : new GridLength(11, GridUnitType.Star);
+        ChestMapCol.Width = wide ? Px(Math.Max(420, Math.Min(height - 160, Math.Min(640, width * 0.4)))) : new GridLength(11, GridUnitType.Star);
         ChestMapCol.MaxWidth = wide ? double.PositiveInfinity : 560;
         Place(ChestRecordsPanel, wide ? 0 : 1, wide ? 4 : 2, 1, new Thickness(0, wide ? 0 : 36, 0, 0));
     }
@@ -607,7 +609,7 @@ public partial class MainWindow : Window
         if (all.Contains("--chests")) LayerChests.IsChecked = true;
         if (args.Length >= 4) Nav.SelectedIndex = int.Parse(args[3]);
         if (args.Length >= 5) Height = int.Parse(args[4]);
-        if (all.Contains("--wide")) { Width = 1920; UpdateLayout(); OnResize(this, null!); }
+        if (all.Contains("--wide")) { WindowState = WindowState.Maximized; await Task.Delay(300); }
         if (all.Contains("--loading") && _items.FirstOrDefault(i => i.Match.Complete) is { } sample) ShowProgress(new Library.Step(23, 38, sample.Match));
         await MapView.EnsureIsland();
         Map.InvalidateVisual();
