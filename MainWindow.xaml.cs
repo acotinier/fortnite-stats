@@ -113,8 +113,8 @@ public partial class MainWindow : Window
         try
         {
             var progress = auto ? null : new Progress<Library.Step>(ShowProgress);
-            var skipLive = auto && _gameRunning;
-            var (matches, added, failed, read) = await Task.Run(() => Library.Refresh(progress, skipLive));
+            var skipLive = GameRunning();   // la partie en cours n'est pas encore lisible
+            var (matches, added, failed, read, stuck) = await Task.Run(() => Library.Refresh(progress, skipLive));
             if (auto && read == 0)
             {
                 _overlay.Set(_complete);   // l'heure de vérification, et la session qui change à minuit
@@ -129,7 +129,8 @@ public partial class MainWindow : Window
                 Status.Text = matches.Count == 0
                     ? $"Aucun replay dans {Library.ReplayDir}. Active l'enregistrement des replays dans les réglages de Fortnite (onglet Jeu), joue une partie, puis cherche de nouvelles parties."
                     : (added == 0 ? "Aucune nouvelle partie." : $"{Format.Plural(added, "nouvelle partie", "nouvelles parties")}.")
-                      + (failed > 0 ? $" {Format.Plural(failed, "replay illisible", "replays illisibles")} pour l'instant : une partie encore en cours, sans doute." : "");
+                      + (failed > 0 ? $" {Format.Plural(failed, "replay illisible", "replays illisibles")} pour l'instant : une partie encore en cours, sans doute." : "")
+                      + (stuck.Count > 0 ? $" {Format.Plural(stuck.Count, "replay ignoré", "replays ignorés")}, car {(stuck.Count > 1 ? "leur" : "sa")} lecture ne finissait pas : {string.Join(", ", stuck)}." : "");
             }
         }
         catch (Exception e)

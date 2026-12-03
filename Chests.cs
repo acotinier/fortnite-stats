@@ -17,7 +17,8 @@ using Unreal.Core.Models.Enums;
 
 namespace FortniteStats;
 
-public class ChestReader(ParseMode mode) : FortniteReplayReader.ReplayReader(null!, mode)
+/// cancel : arrête une lecture trop longue, vérifié à chaque morceau du replay et à chaque paquet.
+public class ChestReader(ParseMode mode, CancellationToken cancel = default) : FortniteReplayReader.ReplayReader(null!, mode)
 {
     public class Player { public int? Team; public FVector? Pos; }
     public class Loot { public double Time; public string Class = "", Group = ""; public bool Destroyed, InView, NoPawn; public Player? Opener; public double X, Y; }
@@ -39,8 +40,15 @@ public class ChestReader(ParseMode mode) : FortniteReplayReader.ReplayReader(nul
 
     public Player? Me => recorder != 0 && players.TryGetValue(recorder, out var p) ? p : null;
 
+    public override void ReadReplayData(FArchive archive, int fallbackChunkSize)
+    {
+        cancel.ThrowIfCancellationRequested();
+        base.ReadReplayData(archive, fallbackChunkSize);
+    }
+
     protected override void OnChannelOpened(uint channelIndex, NetworkGUID? actor)
     {
+        cancel.ThrowIfCancellationRequested();
         // Un paquet corrompu peut faire rouvrir un canal sans fin : lever une exception fait sauter ce paquet.
         if (++opensSinceData > 100_000) { opensSinceData = 0; throw new InvalidDataException("paquet corrompu"); }
         if (actor != null) channelToActor[channelIndex] = actor.Value; else channelToActor.Remove(channelIndex);
@@ -75,6 +83,7 @@ public class ChestReader(ParseMode mode) : FortniteReplayReader.ReplayReader(nul
     public override bool ReceiveProperties(FBitArchive archive, NetFieldExportGroup group, uint channelIndex,
         [NotNullWhen(true)] out INetFieldExportGroup? exportGroup, bool enablePropertyChecksum = true, bool netDeltaUpdate = false)
     {
+        cancel.ThrowIfCancellationRequested();
         opensSinceData = 0;
         var kind = netDeltaUpdate || Channels[channelIndex] is null ? Kind.None : KindOf(group);
         if (kind == Kind.None)

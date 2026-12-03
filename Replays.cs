@@ -57,10 +57,12 @@ public static class ReplayParser
 {
     public const int Version = 4;   // à augmenter quand Parse extrait de nouvelles données : l'historique sera relu
 
-    public static Match Parse(FileInfo file)
+    public static Match Parse(FileInfo file, CancellationToken cancel = default)
     {
-        var reader = new ChestReader(ParseMode.Full);
+        var reader = new ChestReader(ParseMode.Full, cancel);
         var r = reader.ReadReplay(file.FullName);
+        // La bibliothèque saute les paquets qui lèvent une exception : une lecture annulée peut « finir » à moitié vide.
+        cancel.ThrowIfCancellationRequested();
         var m = new Match
         {
             Version = Version, Build = r.Header?.Branch,
@@ -201,28 +203,61 @@ public static class Library
     static readonly string CachePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FortniteStats", "history.json");
 
+    // Replays dont la lecture ne finissait pas : ignorés jusqu'à la prochaine version du lecteur.
+    static readonly string SkipPath = Path.Combine(Path.GetDirectoryName(CachePath)!, "ignored.json");
+    static string SkipKey(FileInfo f) => $"{f.Name}|{f.Length}|{f.LastWriteTimeUtc.Ticks}|{ReplayParser.Version}";
+
+    // Environ 1 s pour 24 Mo sur un PC récent : une très large marge pour un PC lent.
+    static TimeSpan Timeout(FileInfo f) => TimeSpan.FromSeconds(60 + 2 * f.Length / 1_000_000.0);
+
     /// Charge l'historique, analyse les replays nouveaux ou modifiés, sauvegarde.
     /// Les parties restent dans l'historique même quand Fortnite efface le fichier.
     /// skipLive : pendant que le jeu tourne, un fichier modifié à l'instant est sans doute la partie en cours.
-    public static (List<Match> Matches, int Added, int Failed, int Read) Refresh(IProgress<Step>? progress = null, bool skipLive = false)
+    /// Stuck : les replays abandonnés parce que leur lecture ne finissait pas.
+    public static (List<Match> Matches, int Added, int Failed, int Read, List<string> Stuck) Refresh(IProgress<Step>? progress = null, bool skipLive = false)
     {
         var history = Load();
+        var skip = LoadSkip();
         // Une partie lue par une version plus ancienne est relue tant que son fichier existe ; sinon elle est gardée telle quelle.
         var known = history.Values.Where(m => m.Version == ReplayParser.Version).Select(m => (m.File, m.Size, m.Modified)).ToHashSet();
         var files = Directory.Exists(ReplayDir) ? new DirectoryInfo(ReplayDir).GetFiles("*.replay") : [];
-        var todo = files.Where(f => !known.Contains((f.Name, f.Length, f.LastWriteTimeUtc.Ticks))
+        var todo = files.Where(f => !known.Contains((f.Name, f.Length, f.LastWriteTimeUtc.Ticks)) && !skip.Contains(SkipKey(f))
             && !(skipLive && DateTime.UtcNow - f.LastWriteTimeUtc < TimeSpan.FromSeconds(90))).ToList();
 
         var parsed = new ConcurrentBag<Match>();
+        var stuck = new ConcurrentBag<FileInfo>();
         int done = 0, failed = 0;
         progress?.Report(new(0, todo.Count, null));
         Parallel.ForEach(todo, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, f =>
         {
             Match? m = null;
-            try { parsed.Add(m = ReplayParser.Parse(f)); }
+            // Chaque replay sur son propre thread, avec un délai : un fichier qui fait boucler la bibliothèque ne bloque pas l'app.
+            var limit = Timeout(f);
+            var cancel = new CancellationTokenSource(limit);
+            Thread? worker = null;
+            var parse = Task.Factory.StartNew(() => { worker = Thread.CurrentThread; return ReplayParser.Parse(f, cancel.Token); },
+                CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            try
+            {
+                if (parse.Wait(limit + TimeSpan.FromSeconds(10))) parsed.Add(m = parse.Result);
+                else
+                {
+                    // ponytail: un thread qui ignore l'annulation tourne jusqu'à la fermeture de l'app, au ralenti.
+                    stuck.Add(f);
+                    if (worker is not null) worker.Priority = ThreadPriority.Lowest;
+                }
+            }
+            catch (AggregateException e) when (e.InnerException is OperationCanceledException) { stuck.Add(f); }
             catch (Exception) { Interlocked.Increment(ref failed); }   // fichier en cours d'écriture : nouvel essai au prochain démarrage
             progress?.Report(new(Interlocked.Increment(ref done), todo.Count, m));
         });
+
+        if (!stuck.IsEmpty)
+        {
+            skip.UnionWith(stuck.Select(SkipKey));
+            Directory.CreateDirectory(Path.GetDirectoryName(SkipPath)!);
+            System.IO.File.WriteAllText(SkipPath, JsonSerializer.Serialize(skip.Where(k => k.EndsWith($"|{ReplayParser.Version}"))));
+        }
 
         var added = 0;
         foreach (var m in parsed)
@@ -238,7 +273,13 @@ public static class Library
             System.IO.File.WriteAllText(CachePath + ".tmp", JsonSerializer.Serialize(list));
             System.IO.File.Move(CachePath + ".tmp", CachePath, true);
         }
-        return (list, added, failed, parsed.Count);
+        return (list, added, failed, parsed.Count, stuck.Select(f => f.Name).Order().ToList());
+    }
+
+    static HashSet<string> LoadSkip()
+    {
+        try { return JsonSerializer.Deserialize<HashSet<string>>(System.IO.File.ReadAllText(SkipPath)) ?? []; }
+        catch (Exception) { return []; }
     }
 
     static Dictionary<long, Match> Load()
