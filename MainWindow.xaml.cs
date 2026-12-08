@@ -672,7 +672,7 @@ public partial class MainWindow : Window
             Fig("dégâts aux joueurs", Format.N(m.DamageToPlayers), m.DamageToPlayers, Avg(o => o.DamageToPlayers), Format.N),
             Fig("précision", m.Accuracy.ToString("P1", Format.Fr), m.Accuracy * 100, Avg(o => o.Accuracy) * 100, v => $"{Format.D(v)} pts"),
             Fig("dégâts subis", Format.N(m.DamageTaken), m.DamageTaken, Avg(o => o.DamageTaken), Format.N, lowerIsBetter: true),
-            Fig("temps en jeu", m.DeathT is double d ? Format.Clock(d) : "jusqu'au bout", Alive(m), Avg(Alive), Format.Clock),
+            Fig(m.DeathT is null ? "en jeu, jusqu'au bout" : "temps en jeu", Format.Clock(Alive(m)), Alive(m), Avg(Alive), Format.Clock),
         };
         var alive = Alive(m);
         MoreStats.ItemsSource = new Figure[]
