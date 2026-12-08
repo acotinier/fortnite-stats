@@ -3,3 +3,6 @@ obj/
 dist/
 .vs/
 *.user
+
+# Clé fortnite-api.com intégrée à la compilation : jamais dans le dépôt
+apikey.txt

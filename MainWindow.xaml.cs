@@ -15,13 +15,13 @@ namespace FortniteStats;
 
 public record Figure(string Label, string Value, string Note = "", Brush? NoteBrush = null);
 public record PageItem(string Title, string Sub);
-public record MatchItem(Match Match, string Day, string PlaceText, Brush PlaceBrush, string Mode, string Sub, double Opacity);
+public record MatchItem(Match Match, string Day, string PlaceText, Brush PlaceBrush, string Mode, string Sub, double Opacity, ImageSource? Skin);
 public record BarRow(string Name, string Value, GridLength Bar, GridLength Rest, Brush Brush, string? Tip = null);
 public record Cell(string Text, Brush Back, Brush Fore);
 public record TableRow(Match Match, string When, string Mode, Cell[] Cells, string Score, GridLength Bar, GridLength Rest);
 public record SessionRow(Match Match, string Name, GridLength Opened, GridLength Broken, GridLength Team, GridLength Rest, string Mine, string TeamText, string Tip);
 public record MateRow(string Name, string Split, string Games, string WinText, GridLength WinBar, GridLength WinRest,
-    string TopText, GridLength TopBar, GridLength TopRest, string Place, string Kills, string Chests, string Score, string Tip);
+    string TopText, GridLength TopBar, GridLength TopRest, string Place, string Kills, string Score, string Tip);
 public record Line(string Time, Brush Fill, Brush Stroke, string Action, string Who, string Tag, string Detail);
 
 /// Mise en forme des valeurs, en français.
@@ -78,8 +78,7 @@ public partial class MainWindow : Window
     MapView.Layer _layer = MapView.Layer.All;
     bool _loading;
 
-    // Chance d'obtenir le jeton de la boutique, reprise de fortnite-chest-counter : 1 sur 137 500 par coffre.
-    const double TokenOdds = 137_500;
+    int _season;   // saison affichée dans la vue d'ensemble et les coffres ; 0 : tout l'historique
 
     public MainWindow()
     {
@@ -93,8 +92,9 @@ public partial class MainWindow : Window
             Updater.Cleanup();
             VersionText.Text = $"Version {Updater.CurrentText}";
             if (Environment.GetCommandLineArgs().Contains("--update-now")) { await UpdateNow(); return; }
-            _ = MapView.EnsureIsland().ContinueWith(_ => Dispatcher.Invoke(() => { Map.InvalidateVisual(); ChestMap.InvalidateVisual(); }));
             await Load();
+            _ = MapView.EnsureIsland(_complete.Count > 0 ? _complete.Max(m => m.Season) : 0)
+                .ContinueWith(_ => Dispatcher.Invoke(() => { Map.InvalidateVisual(); ChestMap.InvalidateVisual(); }));
             if (!Environment.GetCommandLineArgs().Contains("--shot")) { _ = CheckUpdate(); StartGameWatch(); }
             await Screenshot();
         };
@@ -232,23 +232,49 @@ public partial class MainWindow : Window
             PlaceText: m.Placement is int p ? $"#{p}" : "—",
             PlaceBrush: m.Placement == 1 ? Res("Gold") : m.Placement <= 10 ? Res("Fg") : Res("Muted"),
             Mode: Format.Mode(m.Playlist),
-            Sub: m.Complete ? $"{m.Date:HH:mm}, {Format.Plural(m.Kills, "élim", "élims")}, {Format.Plural(m.MyChests, "coffre", "coffres")}"
+            Sub: m.Complete ? $"{m.Date:HH:mm}, {Format.Plural(m.Kills, "élim", "élims")}"
                 : $"{m.Date:HH:mm}, replay incomplet",
-            Opacity: m.Complete ? 1 : 0.55)).ToList();
+            Opacity: m.Complete ? 1 : 0.55,
+            Skin: Skins.Get(m.Skin)?.Image)).ToList();
 
         // Les pages restent fixes en haut ; seule la liste des parties défile.
-        var pages = new[] { _overviewPage with { Sub = $"{_complete.Count}" }, _chestPage with { Sub = Format.N(_complete.Sum(m => m.MyChests)) },
-            _careerPage with { Sub = CareerSub() } };
+        var seasons = _complete.Select(m => m.Season).Where(s => s > 0).Distinct().OrderDescending().ToList();
+        if (!seasons.Contains(_season)) _season = 0;
+        var shown = _season == 0 ? _complete : _complete.Where(m => m.Season == _season).ToList();
+        ShowSeasons(seasons);
+        var pages = new[] { _overviewPage with { Sub = $"{shown.Count}" }, _careerPage with { Sub = CareerSub() }, _chestPage };
         Pages.ItemsSource = pages;
         var view = new ListCollectionView(_items);
         view.GroupDescriptions.Add(new PropertyGroupDescription(null, new DayGroup()));
         Nav.ItemsSource = view;
 
-        ShowOverview(_complete);
-        ShowChests(_complete);
+        ShowOverview(shown);
+        ShowChests(shown);
         _overlay.Set(_complete);
         if (selectedMatch is not null && _items.FirstOrDefault(i => i.Match.Date == selectedMatch.Date) is { } again) Nav.SelectedItem = again;
         else Pages.SelectedItem = pages.FirstOrDefault(p => p.Title == (selected as PageItem)?.Title) ?? pages[0];
+        _ = LoadSkins();
+    }
+
+    void ShowSeasons(List<int> seasons)
+    {
+        SeasonBox.Visibility = seasons.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        SeasonBar.Children.Clear();
+        foreach (var s in seasons.Prepend(0))
+        {
+            var choice = new RadioButton { Content = s == 0 ? "Tout" : $"Saison {s}", Style = (Style)FindResource("Segment"), GroupName = "Season", IsChecked = s == _season };
+            choice.Checked += (_, _) => { _season = s; Populate(); };
+            SeasonBar.Children.Add(choice);
+        }
+    }
+
+    // Les images des tenues arrivent après coup : la liste et la partie ouverte sont alors redessinées.
+    async Task LoadSkins()
+    {
+        if (!await Skins.Ensure(_matches.Select(m => m.Skin))) return;
+        var scroll = Scroll.VerticalOffset;
+        Populate();
+        Scroll.ScrollToVerticalOffset(scroll);
     }
 
     /// Deux listes, une seule sélection : choisir une page désélectionne la partie, et inversement.
@@ -431,8 +457,8 @@ public partial class MainWindow : Window
         };
         Loot.ItemsSource = new Figure[]
         {
-            new("coffres", Format.N(all.Sum(m => m.MyChests))),
-            Trend(all, "coffres par partie", m => m.MyChests, v => Format.D(v)),
+            new("heures en jeu", Format.D(all.Sum(Alive) / 3600)),
+            Trend(all, "minutes en jeu par partie", m => Alive(m) / 60, v => Format.D(v)),
             new("km parcourus", Format.N(all.Sum(m => m.DistanceKm))),
             Trend(all, "km par partie", m => m.DistanceKm, v => Format.D(v)),
         };
@@ -491,19 +517,16 @@ public partial class MainWindow : Window
                 Pct(top), Star(top), Star(1 - top),
                 Format.D(games.Average(m => m.Placement!.Value)),
                 Format.D(g.Average(x => x.Mate.Kills)),
-                Format.D(games.Average(m => m.MyChests + m.TeamChests)),
                 $"{games.Average(m => _rates[m].Score):0}",
                 $"{g.Key}{(level is int l ? $", niveau {l}" : "")}\n"
                 + $"{Format.Plural(games.Count, "partie", "parties")} ensemble, la dernière le {Format.Short(games[0].Date)}\n"
                 + $"{Format.Plural(games.Count(m => m.Placement == 1), "victoire", "victoires")}, {Format.Plural(games.Count(m => m.Placement <= 10), "top 10", "tops 10")}\n"
-                + $"{Format.Plural(g.Sum(x => x.Mate.Kills), "élimination", "éliminations")} de son côté, {Format.N(games.Sum(m => m.Kills))} du tien\n"
-                + $"{Format.N(games.Sum(m => m.MyChests + m.TeamChests))} coffres ouverts ou cassés ensemble");
+                + $"{Format.Plural(g.Sum(x => x.Mate.Kills), "élimination", "éliminations")} de son côté, {Format.N(games.Sum(m => m.Kills))} du tien");
         }).ToList();
         MatesBlock.Visibility = mates.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         MatesCaption.Text = $"Les joueurs avec qui tu as le plus joué, sur tes {Format.Plural(teamGames.Count, "partie", "parties")} en équipe. "
             + "Une victoire est un top 1. Survole un joueur pour le détail.";
-        MatesHint.Text = "Coffres : par partie, les tiens et ceux de toute ton équipe, car le replay ne les compte pas joueur par joueur. "
-            + "Ta note : ta note moyenne dans les parties avec ce joueur.";
+        MatesHint.Text = "Ta note : ta note moyenne dans les parties avec ce joueur.";
     }
 
     /// Tableau des dernières parties : chaque chiffre coloré par rapport à tes autres parties, du violet sombre au lilas clair.
@@ -519,7 +542,7 @@ public partial class MainWindow : Window
             return new TableRow(m,
                 $"{Format.Cap(m.Date.ToString("ddd d", Format.Fr))}, {m.Date:HH:mm}",
                 Format.Mode(m.Playlist),
-                [C(0, $"#{m.Placement}"), C(1, $"{m.Kills}"), C(2, $"{m.Assists}"), C(3, Format.N(m.DamageToPlayers)), C(4, $"{m.MyChests}")],
+                [C(0, $"#{m.Placement}"), C(1, $"{m.Kills}"), C(2, $"{m.Assists}"), C(3, Format.N(m.DamageToPlayers))],
                 $"{score:0}", new GridLength(score + 0.001, GridUnitType.Star), new GridLength(100 - score + 0.001, GridUnitType.Star));
         }).ToList();
         RecentHint.Text = all.Count == 0 ? ""
@@ -535,24 +558,22 @@ public partial class MainWindow : Window
         ChestTotal.Text = Format.N(mine);
         ChestTotalSub.Text = $"{Format.N(all.Sum(m => m.ChestsOpened))} ouverts et {Format.N(all.Sum(m => m.ChestsBroken))} cassés, en {Format.Plural(all.Count, "partie", "parties")}";
 
-        double Chance(int n) => 1 - Math.Pow(1 - 1 / TokenOdds, n);
         ChestFigures.ItemsSource = new Figure[]
         {
             Trend(all, "coffres par partie", m => m.MyChests, v => Format.D(v)),
             new("coffres par minute en jeu", minutes > 1 ? Format.D(mine / minutes) : "—"),
             new("avec tes coéquipiers", Format.N(mine + team), all.Any(m => m.Team.Count > 0) ? $"dont {Format.N(team)} par eux" : "aucune partie en équipe"),
-            new("chance du jeton de la boutique", Chance(mine).ToString("P2", Format.Fr), "1 chance sur 137 500 par coffre"),
         };
 
         ShowSession(all);
         ChestForm.Set(all, _rates, chests: true);
 
-        // Carte de toutes les fouilles. Sans île calée pour la saison, les coffres s'affichent sur le quadrillage.
-        var onIsland = all.Where(m => m.Build?.StartsWith("++Fortnite+Release-43.") == true).ToList();
-        var mapped = onIsland.Count > 0 ? onIsland : all;
-        ChestMap.ShowSpots(mapped.SelectMany(m => m.Chests).ToList(), onIsland.Count > 0);
+        // Carte des fouilles d'une seule île : celle de la saison la plus récente affichée.
+        var season = all.Count > 0 ? all.Max(m => m.Season) : 0;
+        var mapped = all.Where(m => m.Season == season).ToList();
+        ChestMap.ShowSpots(mapped.SelectMany(m => m.Chests).ToList(), season);
         ChestMapCaption.Text = $"Chaque point est un coffre, sur {Format.Plural(mapped.Count, "partie", "parties")}"
-            + (onIsland.Count > 0 && onIsland.Count < all.Count ? " jouées sur l'île actuelle" : "") + ". Plus c'est lumineux, plus tu y reviens.";
+            + (mapped.Count < all.Count ? $" de la saison {season}" : "") + ". Plus c'est lumineux, plus tu y reviens.";
 
         var days = all.GroupBy(m => m.Date.Date).OrderByDescending(g => g.Key).Take(10).ToList();
         ChestDays.ItemsSource = Bars(days.Select(g => (Format.Cap(g.Key.ToString("ddd d MMM", Format.Fr)), (double)g.Sum(m => m.MyChests),
@@ -609,6 +630,10 @@ public partial class MainWindow : Window
         OlderButton.IsEnabled = index < _items.Count - 1;
         NewerButton.IsEnabled = index > 0;
 
+        var skin = Skins.Get(m.Skin);
+        SkinCard.Visibility = skin is null ? Visibility.Collapsed : Visibility.Visible;
+        SkinImage.Source = skin?.Image;
+        SkinName.Text = skin?.Name ?? "";
         var win = m.Placement == 1;
         BigPlace.Text = m.Placement is int p ? $"#{p}" : "";
         BigPlace.Visibility = m.Complete ? Visibility.Visible : Visibility.Collapsed;
@@ -646,21 +671,20 @@ public partial class MainWindow : Window
             Fig("assistances", $"{m.Assists}", m.Assists, Avg(o => o.Assists), D1),
             Fig("dégâts aux joueurs", Format.N(m.DamageToPlayers), m.DamageToPlayers, Avg(o => o.DamageToPlayers), Format.N),
             Fig("précision", m.Accuracy.ToString("P1", Format.Fr), m.Accuracy * 100, Avg(o => o.Accuracy) * 100, v => $"{Format.D(v)} pts"),
-            Fig("coffres", $"{m.MyChests}", m.MyChests, Avg(o => o.MyChests), D1),
+            Fig("dégâts subis", Format.N(m.DamageTaken), m.DamageTaken, Avg(o => o.DamageTaken), Format.N, lowerIsBetter: true),
             Fig("temps en jeu", m.DeathT is double d ? Format.Clock(d) : "jusqu'au bout", Alive(m), Avg(Alive), Format.Clock),
         };
         var alive = Alive(m);
         MoreStats.ItemsSource = new Figure[]
         {
-            new("Coffres ouverts, cassés", $"{m.ChestsOpened}, {m.ChestsBroken}"),
-            new("Coffres de tes coéquipiers", m.Team.Count == 0 ? "—" : $"{m.TeamChests}"),
-            new("Premier coffre", m.Chests.FirstOrDefault(c => c.T > 0) is { } first ? $"à {Format.Clock(first.T)}" : "—"),
-            new("Rythme de fouille", alive > 60 ? $"{Format.D(m.MyChests / (alive / 60))} par minute" : "—"),
-            new("Dégâts subis", Format.N(m.DamageTaken)),
             new("Dégâts des armes", Format.N(m.WeaponDamage)),
             new("Dégâts aux structures", Format.N(m.StructureDamage)),
             new("Réanimations", $"{m.Revives}"),
             new("Distance parcourue", $"{m.DistanceKm.ToString("0.0", Format.Fr)} km"),
+            new("Coffres ouverts, cassés", $"{m.ChestsOpened}, {m.ChestsBroken}"),
+            new("Coffres de tes coéquipiers", m.Team.Count == 0 ? "—" : $"{m.TeamChests}"),
+            new("Premier coffre", m.Chests.FirstOrDefault(c => c.T > 0) is { } first ? $"à {Format.Clock(first.T)}" : "—"),
+            new("Rythme de fouille", alive > 60 ? $"{Format.D(m.MyChests / (alive / 60))} par minute" : "—"),
         };
 
         // Le déroulé suit le même filtre que la carte.
@@ -711,15 +735,16 @@ public partial class MainWindow : Window
     }
 
     // Capture : FortniteStats.exe --shot image.png [élément de la liste] [hauteur] [--loading] [--chests] [--anonymize]
-    // L'élément 0 est la vue d'ensemble, 1 la page Coffres, 2 la page Carrière, puis les parties.
+    // L'élément 0 est la vue d'ensemble, 1 la page Carrière, 2 la page Coffres, puis les parties.
     // --overlay capture le panneau affiché par-dessus le jeu, --compact dans sa forme fine.
-    // --chests filtre la partie sur ses coffres ; --lifetime montre la carrière au lieu de la saison.
+    // --chests filtre la partie sur ses coffres ; --lifetime montre la carrière au lieu de la saison  ; --season=<n> filtre une saison ; --current remontre la saison sur la page Carrière.
     async Task Screenshot()
     {
         var all = Environment.GetCommandLineArgs();
         var args = all.Where(a => !a.StartsWith("--") || a == "--shot").ToArray();
         if (args.Length < 3 || args[1] != "--shot") return;
         if (all.Contains("--chests")) LayerChests.IsChecked = true;
+        if (all.FirstOrDefault(a => a.StartsWith("--season=")) is { } only) { _season = int.Parse(only[9..]); Populate(); }
         if (all.Contains("--lifetime")) WindowLifetime.IsChecked = true;
         if (args.Length >= 4 && int.Parse(args[3]) is var index)
         {
@@ -734,13 +759,15 @@ public partial class MainWindow : Window
             if (all.Contains("--compact")) { _career.OverlayCompact = true; _overlay.Apply(); }   // sans l'enregistrer
             _overlay.Show();
         }
-        if (all.FirstOrDefault(a => a.StartsWith("--scroll=")) is { } scroll) { UpdateLayout(); Scroll.ScrollToVerticalOffset(double.Parse(scroll[9..])); }
         if (all.Contains("--loading") && _items.FirstOrDefault(i => i.Match.Complete) is { } sample) ShowProgress(new Library.Step(23, 38, sample.Match));
-        await MapView.EnsureIsland();
+        await MapView.EnsureIsland(_complete.Count > 0 ? _complete.Max(m => m.Season) : 0);
+        await LoadSkins();
+        if (all.FirstOrDefault(a => a.StartsWith("--scroll=")) is { } scroll) { UpdateLayout(); Scroll.ScrollToVerticalOffset(double.Parse(scroll[9..])); }
         Map.InvalidateVisual();
         ChestMap.InvalidateVisual();
         await Dispatcher.InvokeAsync(UpdateLayout, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         await Task.Delay(800);
+        if (all.Contains("--current")) { WindowSeason.IsChecked = true; await Task.Delay(300); }   // une fois les stats arrivées
         var target = all.Contains("--overlay") ? (FrameworkElement)_overlay.Content : Root;
         var bmp = new RenderTargetBitmap((int)target.ActualWidth, (int)target.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(target);

@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>icon.ico</ApplicationIcon>
-    <Version>1.4.1</Version>
+    <Version>1.5.0</Version>
     <Product>Fortnite Stats</Product>
     <!-- Un seul .exe autonome : le runtime .NET est inclus, rien à installer -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -20,5 +20,7 @@
     <PackageReference Include="FortniteReplayReader" Version="3.2.0" />
     <Resource Include="Fonts\*.ttf" />
     <Resource Include="icon.ico" />
+    <!-- Clé fortnite-api.com de l'app : fichier local, ignoré par git. Sans lui, chacun saisit la sienne. -->
+    <EmbeddedResource Include="apikey.txt" LogicalName="apikey" Condition="Exists('apikey.txt')" />
   </ItemGroup>
 </Project>

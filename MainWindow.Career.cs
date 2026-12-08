@@ -7,14 +7,16 @@ public record CareerRow(string Name, string Matches, string Wins, string WinText
     string TopText, GridLength TopBar, GridLength TopRest, string Kills, string KillsPerMatch, string Kd, string Time, string Tip);
 public record CompareRow(string Label, string Official, string Replays);
 
-/// Page Carrière : les stats officielles de fortnite-api.com, si une clé API est enregistrée.
+/// Page Carrière : les stats officielles de fortnite-api.com, avec le pseudo lu dans les replays.
 public partial class MainWindow
 {
     readonly Career.Settings _career = Career.Settings.Load();
     readonly Dictionary<bool, Career.Data> _careerData = [];   // true : la saison, false : toute la carrière
     bool _careerBusy, _careerEditing;
 
-    bool CareerOn => !string.IsNullOrWhiteSpace(_career.ApiKey) && !string.IsNullOrWhiteSpace(_career.Player);
+    string? CareerKey => Career.BundledKey ?? _career.ApiKey;
+    string? CareerPlayer => _career.Player ?? _complete.FirstOrDefault(m => m.Name is not null)?.Name;
+    bool CareerOn => !string.IsNullOrWhiteSpace(CareerKey) && !string.IsNullOrWhiteSpace(CareerPlayer);
     string CareerSub() => CareerOn ? "" : "à activer";
 
     async Task ShowCareer(bool reload = false)
@@ -22,9 +24,12 @@ public partial class MainWindow
         var setup = !CareerOn || _careerEditing;
         CareerSetup.Visibility = setup ? Visibility.Visible : Visibility.Collapsed;
         CareerBody.Visibility = setup ? Visibility.Collapsed : Visibility.Visible;
+        // Avec la clé de l'app, il n'y a que le pseudo à choisir.
+        KeyArea.Visibility = GetKeyButton.Visibility = CareerOffButton.Visibility =
+            Career.BundledKey is null ? Visibility.Visible : Visibility.Collapsed;
         if (setup)
         {
-            PlayerBox.Text = _career.Player ?? _complete.FirstOrDefault(m => m.Name is not null)?.Name ?? "";
+            PlayerBox.Text = CareerPlayer ?? "";
             if (_careerEditing) KeyBox.Password = _career.ApiKey ?? "";
             return;
         }
@@ -39,11 +44,7 @@ public partial class MainWindow
             CareerStatus.Text = "Lecture de tes statistiques sur fortnite-api.com…";
             try
             {
-                var season = Career.Fetch(_career.ApiKey!, _career.Player!, season: true);
-                var lifetime = Career.Fetch(_career.ApiKey!, _career.Player!, season: false);
-                await Task.WhenAll(season, lifetime);
-                _careerData[true] = season.Result;
-                _careerData[false] = lifetime.Result;
+                await FetchCareer(CareerKey!, CareerPlayer!);
             }
             catch (Career.Problem problem)
             {
@@ -59,6 +60,21 @@ public partial class MainWindow
         }
         RenderCareer();
     }
+
+    async Task FetchCareer(string key, string player)
+    {
+        var season = Career.Fetch(key, player, season: true);
+        var lifetime = Career.Fetch(key, player, season: false);
+        await Task.WhenAll(season, lifetime);
+        var all = lifetime.Result ?? throw new Career.Problem($"fortnite-api.com ne compte encore aucune partie pour « {player} ».");
+        _careerData[false] = all;
+        // Saison sans données officielles : page vide pour elle, et on montre la carrière.
+        _careerData[true] = season.Result ?? all with { Stats = new(null, null, null, null) };
+        if (season.Result is null) WindowLifetime.IsChecked = true;
+    }
+
+    // Les parties de la saison la plus récente dont l'app a le replay.
+    List<Match> SeasonReplays() => _complete.Count == 0 ? [] : _complete.Where(m => m.Season == _complete.Max(x => x.Season)).ToList();
 
     void RenderCareer()
     {
@@ -88,9 +104,15 @@ public partial class MainWindow
         var all = platform?.Overall;
         CareerStats.Visibility = all is null || all.Matches == 0 ? Visibility.Collapsed : Visibility.Visible;
         CareerStatus.Foreground = Res("Muted");
+        var noSeason = _careerData.GetValueOrDefault(true)?.Stats.All is null;   // rien d'officiel pour la saison
+        var recent = SeasonReplays();
+        var fromReplays = recent.Count == 0 ? "" : $" D'après tes replays de la saison {recent[0].Season} : {Format.Plural(recent.Count, "partie", "parties")}, "
+            + $"{Format.Plural(recent.Count(m => m.Placement == 1), "victoire", "victoires")}, {Format.Plural(recent.Sum(m => m.Kills), "élimination", "éliminations")}.";
         CareerStatus.Text = all is null || all.Matches == 0
-            ? $"Aucune partie {device} {(season ? "cette saison" : "sur ton compte")}."
-            : $"{(season ? "La saison en cours" : "Toute ta carrière")}, {device}. Dernière partie comptée le {all.LastModified.ToLocalTime().ToString("d MMMM à HH:mm", Format.Fr)}."
+            ? season && noSeason
+                ? "fortnite-api.com ne compte encore aucune partie pour la saison en cours." + fromReplays
+                : $"Aucune partie {device} {(season ? "cette saison" : "sur ton compte")}."
+            : (noSeason ? "Rien d'officiel pour la saison en cours, voici donc ta carrière. " : "") + $"{(season ? "La saison en cours" : "Toute ta carrière")}, {device}. Dernière partie comptée le {all.LastModified.ToLocalTime().ToString("d MMMM à HH:mm", Format.Fr)}."
               // Une partie dure plus de 4 minutes : en dessous, Epic n'a pas compté le temps de toutes les saisons.
               + (Per(all.MinutesPlayed, all.Matches) < 4 ? " Le temps de jeu des anciennes saisons n'est pas compté par Epic : il est sous-estimé." : "");
         if (all is null || all.Matches == 0) return;
@@ -132,8 +154,7 @@ public partial class MainWindow
         }).ToList();
 
         // Comparaison : la saison complète face aux parties de la saison dont l'app a le replay.
-        var currentBuild = _complete.FirstOrDefault()?.Build?.Split('-').LastOrDefault()?.Split('.').FirstOrDefault();
-        var replays = _complete.Where(m => m.Build?.Split('-').LastOrDefault()?.Split('.').FirstOrDefault() == currentBuild).ToList();
+        var replays = recent;
         CompareBlock.Visibility = season && replays.Count > 0 && platform == stats.All ? Visibility.Visible : Visibility.Collapsed;
         if (CompareBlock.Visibility != Visibility.Visible) return;
         var deaths = replays.Count(m => m.Placement != 1);
@@ -152,21 +173,17 @@ public partial class MainWindow
     async void OnActivate(object sender, RoutedEventArgs e)
     {
         var player = PlayerBox.Text.Trim();
-        var key = KeyBox.Password.Trim();
-        if (player.Length == 0 || key.Length == 0) { SetupError.Text = "Renseigne ton pseudo Epic et ta clé API."; return; }
+        var key = Career.BundledKey ?? KeyBox.Password.Trim();
+        if (player.Length == 0 || key.Length == 0) { SetupError.Text = Career.BundledKey is null ? "Renseigne ton pseudo Epic et ta clé API." : "Renseigne ton pseudo Epic."; return; }
         ActivateButton.IsEnabled = false;
         SetupError.Text = "";
         try
         {
             // On vérifie la clé et le pseudo avant de les enregistrer.
-            var season = Career.Fetch(key, player, season: true);
-            var lifetime = Career.Fetch(key, player, season: false);
-            await Task.WhenAll(season, lifetime);
-            _career.ApiKey = key;
-            _career.Player = season.Result.Account.Name;
+            await FetchCareer(key, player);
+            if (Career.BundledKey is null) _career.ApiKey = key;
+            _career.Player = _careerData[false].Account.Name;
             _career.Save();
-            _careerData[true] = season.Result;
-            _careerData[false] = lifetime.Result;
             _careerEditing = false;
             KeyBox.Password = "";
             Populate();   // met à jour la colonne de gauche ; la page Carrière reste ouverte

@@ -93,7 +93,7 @@ public partial class Overlay : Window
             Row("parties", l => Format.N(l.Count)),
             Row("victoires", l => Format.N(l.Count(m => m.Placement == 1))),
             Row("élims", l => Format.N(l.Sum(m => m.Kills))),
-            Row("coffres", l => Format.N(l.Sum(m => m.MyChests))),
+            Row("dég. moy.", l => l.Count == 0 ? "—" : Format.N(l.Average(m => m.DamageToPlayers))),
             Row("élims/mort", l => l.Count == 0 ? "—" : Format.D(l.Sum(m => m.Kills) / (double)Math.Max(1, l.Count(m => m.Placement != 1)), 2)),
             Row("place moy.", l => l.Count == 0 ? "—" : Format.D(l.Average(m => m.Placement!.Value))),
         };

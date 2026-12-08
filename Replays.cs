@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using FortniteReplayReader;
 using FortniteReplayReader.Models;
 using Unreal.Core.Models.Enums;
@@ -49,13 +50,17 @@ public class Match
     public int ChestsBroken { get; set; }
     public int TeamChests { get; set; }         // ouverts ou cassés par les coéquipiers
     public List<Spot> Chests { get; set; } = [];
+    public string? Skin { get; set; }           // corps du personnage porté, ex. « CP_Athena_Body_F_… »
 
     public int MyChests => ChestsOpened + ChestsBroken;
+
+    /// Saison du jeu, tirée de la version : « ++Fortnite+Release-44.00 » donne 44 (0 si inconnue).
+    [JsonIgnore] public int Season => int.TryParse(Build?.Split('-')[^1].Split('.')[0], out var s) ? s : 0;
 }
 
 public static class ReplayParser
 {
-    public const int Version = 4;   // à augmenter quand Parse extrait de nouvelles données : l'historique sera relu
+    public const int Version = 5;   // à augmenter quand Parse extrait de nouvelles données : l'historique sera relu
 
     public static Match Parse(FileInfo file, CancellationToken cancel = default)
     {
@@ -100,11 +105,15 @@ public static class ReplayParser
         var offset = offsets.Count > 0 ? offsets[offsets.Count / 2] : 0;
         if (m.Placement != 1 && me.DeathTimeDouble > 0) m.DeathT = me.DeathTimeDouble - offset;
 
-        m.Path = Simplify(moves.OrderBy(l => l.LastUpdateTime).Select(l => l.ReplicatedMovement!.Value.Location!));
+        // L'île d'attente d'avant le bus est loin hors de la carte : ses positions déformeraient le cadrage.
+        // ponytail: bornes de l'île des saisons 43 et 44, à revoir si la carte s'agrandit.
+        m.Path = Simplify(moves.OrderBy(l => l.LastUpdateTime).Select(l => l.ReplicatedMovement!.Value.Location!)
+            .Where(p => p.X is > -150_000 and < 165_000 && p.Y is > -165_000 and < 165_000));
         m.Zones = (r.MapData?.SafeZones ?? [])
             .Where(z => z.NextCenter is not null && z.NextRadius > 0)
             .Select(z => new Zone(z.NextCenter!.X, z.NextCenter.Y, z.NextRadius)).ToList();
         reader.CreditCollapses();
+        m.Skin = reader.MySkin;
         if (reader.Me is { } recorder)
         {
             var loot = reader.Events.Where(e => e.Opener != null && e.Class.Contains("Chest", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -183,6 +192,7 @@ public static class ReplayParser
         var dmg = tags.Skip(Math.Max(0, tags.FindIndex(t => t.StartsWith("Gameplay.Damage")))).ToList();
         var rarity = dmg.FirstOrDefault(t => t.StartsWith("Rarity."))?[7..];
         if (dmg.Contains("Gameplay.Damage.OutsideSafeZone")) return ("Tempête", null);
+        if (dmg.Any(t => t.StartsWith("Weapon.Melee.BloomingPledge"))) return ("Arme de mêlée", rarity);
         if (dmg.Any(t => t is "Weapon.Melee" or "phoebe.weapon.melee")) return ("Pioche", null);
         var item = dmg.FirstOrDefault(t => t.StartsWith("phoebe.items."))?[13..];
         if (item is not null && Items.TryGetValue(item, out var name)) return (name, rarity);
@@ -259,10 +269,18 @@ public static class Library
             System.IO.File.WriteAllText(SkipPath, JsonSerializer.Serialize(skip.Where(k => k.EndsWith($"|{ReplayParser.Version}"))));
         }
 
+        // Avant qu'une nouvelle version du lecteur ne réécrive d'anciennes parties : une copie de l'historique, gardée.
+        if (!parsed.IsEmpty && history.Values.Any(m => m.Version < ReplayParser.Version))
+        {
+            var backup = CachePath.Replace(".json", $"-avant-v{ReplayParser.Version}.json");
+            if (System.IO.File.Exists(CachePath) && !System.IO.File.Exists(backup)) System.IO.File.Copy(CachePath, backup);
+        }
+
         var added = 0;
         foreach (var m in parsed)
         {
-            if (!history.ContainsKey(m.Date.Ticks)) added++;
+            if (!history.TryGetValue(m.Date.Ticks, out var old)) added++;
+            else if (old.Complete && !m.Complete) continue;   // une relecture ratée n'efface jamais une partie complète
             history[m.Date.Ticks] = m;      // clé = date de la partie : un fichier renommé n'est pas doublé
         }
 

@@ -12,37 +12,51 @@ namespace FortniteStats;
 /// Vue du dessus d'une partie : l'île, les zones de tempête, le trajet, les combats et les coffres.
 public class MapView : FrameworkElement
 {
-    // Image de l'île publiée par fortnite-api.com (2048 px) et son calage : pixel = K × coordonnée du jeu + décalage.
-    // Calé sur les lieux nommés de la carte de la saison 43 (écart moyen inférieur à 1 px).
-    // ponytail: une seule île ; quand Epic change de carte, recaler ces valeurs et changer IslandFile.
-    const string MapBuild = "++Fortnite+Release-43.";
+    // Images de l'île publiées par fortnite-api.com (2048 px) et leur calage : pixel = K × coordonnée du jeu + décalage.
+    // Calé sur les lieux nommés de la saison 43 ; vérifié sur ceux de la saison 44 (écart moyen de 1,4 px).
+    // L'adresse ne sert que la carte du moment : chaque saison garde son image sur le disque, celles d'avant ne se retéléchargent pas.
+    // ponytail: à chaque nouvelle carte, vérifier le calage puis changer CurrentSeason.
+    const int CurrentSeason = 44;
     const double K = 0.0066082, OffX = 978.36, OffY = 1017.17;
     const string IslandUrl = "https://fortnite-api.com/images/map.png";
-    static readonly string IslandFile = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FortniteStats", "island-43.png");
-    static BitmapImage? Island;
+    static readonly DateTime Season44 = new(2026, 12, 6);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<int, BitmapImage> Islands = new();   // écrit hors interface, lu au dessin
     static Task? _loading;
 
-    /// Télécharge l'île une seule fois, puis la lit depuis le disque. Sans réseau, la carte reste un simple quadrillage.
-    public static Task EnsureIsland() => _loading ??= Task.Run(async () =>
+    static string IslandFile(int season) => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FortniteStats", $"island-{season}.png");
+
+    static BitmapImage Read(string file)
+    {
+        var img = new BitmapImage();
+        img.BeginInit();
+        img.CacheOption = BitmapCacheOption.OnLoad;
+        img.UriSource = new Uri(file);
+        img.EndInit();
+        img.Freeze();
+        return img;
+    }
+
+    /// Charge les îles gardées et télécharge celle de la saison actuelle. Sans image, la carte reste un simple quadrillage.
+    /// latest : la saison la plus récente jouée ; au-delà de CurrentSeason, l'adresse sert une carte que l'app ne sait pas placer.
+    public static Task EnsureIsland(int latest) => _loading ??= Task.Run(async () =>
     {
         try
         {
-            if (!File.Exists(IslandFile))
+            var old = IslandFile(43);
+            // La 1.4 rangeait sous « 43 » la carte du moment : écrite après la sortie de la 44, ce n'est pas la bonne.
+            if (File.Exists(old) && File.GetLastWriteTime(old) < Season44) Islands[43] = Read(old);
+
+            var current = IslandFile(CurrentSeason);
+            if (!File.Exists(current) && latest <= CurrentSeason)
             {
                 using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
                 var bytes = await http.GetByteArrayAsync(IslandUrl);
-                Directory.CreateDirectory(Path.GetDirectoryName(IslandFile)!);
-                await File.WriteAllBytesAsync(IslandFile + ".tmp", bytes);
-                File.Move(IslandFile + ".tmp", IslandFile, true);
+                Directory.CreateDirectory(Path.GetDirectoryName(current)!);
+                await File.WriteAllBytesAsync(current + ".tmp", bytes);
+                File.Move(current + ".tmp", current, true);
             }
-            var img = new BitmapImage();
-            img.BeginInit();
-            img.CacheOption = BitmapCacheOption.OnLoad;
-            img.UriSource = new Uri(IslandFile);
-            img.EndInit();
-            img.Freeze();
-            Island = img;
+            if (File.Exists(current)) Islands[CurrentSeason] = Read(current);
         }
         catch (Exception) { _loading = null; }   // nouvel essai au prochain affichage
     });
@@ -56,7 +70,7 @@ public class MapView : FrameworkElement
     readonly ToolTip _tip = new() { Placement = PlacementMode.Relative };
 
     IReadOnlyList<Spot> _spots = [];
-    bool _onIsland;
+    int _season;
     Layer _layer;
 
     public Match? Match { get => _match; set { _match = value; _spots = []; InvalidateVisual(); } }
@@ -64,12 +78,12 @@ public class MapView : FrameworkElement
     /// Ce que la carte montre : tout, les combats seuls, ou les coffres seuls, numérotés dans l'ordre de fouille.
     public Layer Show { get => _layer; set { _layer = value; InvalidateVisual(); } }
 
-    /// Tous les coffres de plusieurs parties sur une même carte ; onIsland : toutes jouées sur l'île calée.
-    public void ShowSpots(IReadOnlyList<Spot> spots, bool onIsland)
+    /// Tous les coffres de plusieurs parties d'une même saison sur une carte.
+    public void ShowSpots(IReadOnlyList<Spot> spots, int season)
     {
         _match = null;
         _spots = spots;
-        _onIsland = onIsland;
+        _season = season;
         InvalidateVisual();
     }
 
@@ -122,7 +136,7 @@ public class MapView : FrameworkElement
         Point S(double x, double y) => new(w / 2 + (x - cx) * scale, h / 2 + (y - cy) * scale);   // nord en haut
 
         dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), 14, 14));
-        if (Island is { } island && (m is null ? _onIsland : m.Build?.StartsWith(MapBuild) == true))
+        if (Islands.GetValueOrDefault(m?.Season ?? _season) is { } island)
         {
             // Coin haut-gauche et taille de l'image, en coordonnées du jeu.
             var topLeft = S(-OffX / K, -OffY / K);

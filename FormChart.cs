@@ -13,11 +13,11 @@ public static class Perf
     // La place compte pour la part des joueurs survécus ; les autres critères, pour leur rang dans ton historique.
     static readonly (Func<Match, double> Value, double Weight)[] Criteria =
     [
-        (m => 1 - (m.Placement!.Value - 1.0) / Math.Max(1, m.Players!.Value - 1), 0.30),
-        (m => m.Kills, 0.20),
+        (m => 1 - (m.Placement!.Value - 1.0) / Math.Max(1, m.Players!.Value - 1), 0.35),
+        (m => m.Kills, 0.25),
         (m => m.Assists, 0.10),
-        (m => m.DamageToPlayers, 0.20),
-        (m => m.MyChests, 0.20),
+        (m => m.DamageToPlayers, 0.25),
+        (m => m.MyChests, 0.05),
     ];
 
     /// Pour chaque partie : la note de chaque critère de 0 (ta pire partie) à 1 (ta meilleure), puis la note sur 100.

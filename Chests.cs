@@ -8,6 +8,7 @@
 //   qui donnait des coups de pioche juste avant.
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Text.RegularExpressions;
 using FortniteReplayReader.Models.Events;
 using FortniteReplayReader.Models.NetFieldExports;
 using Unreal.Core;
@@ -18,7 +19,7 @@ using Unreal.Core.Models.Enums;
 namespace FortniteStats;
 
 /// cancel : arrête une lecture trop longue, vérifié à chaque morceau du replay et à chaque paquet.
-public class ChestReader(ParseMode mode, CancellationToken cancel = default) : FortniteReplayReader.ReplayReader(null!, mode)
+public partial class ChestReader(ParseMode mode, CancellationToken cancel = default) : FortniteReplayReader.ReplayReader(null!, mode)
 {
     public class Player { public int? Team; public FVector? Pos; }
     public class Loot { public double Time; public string Class = "", Group = ""; public bool Destroyed, InView, NoPawn; public Player? Opener; public double X, Y; }
@@ -34,11 +35,15 @@ public class ChestReader(ParseMode mode, CancellationToken cancel = default) : F
     readonly HashSet<uint> freshChannels = [];
     readonly List<(double Time, uint Pawn)> swings = [];
     readonly List<(double Time, uint Pawn, bool Tiger)> sprites = [];
+    readonly Dictionary<uint, string> skins = [];            // corps du personnage porté, par acteur PlayerState
     uint recorder;
     double time;
     int opensSinceData;
 
     public Player? Me => recorder != 0 && players.TryGetValue(recorder, out var p) ? p : null;
+
+    /// Le corps du personnage de celui qui enregistre, ex. « CP_Athena_Body_F_CardboardCrew_Holiday ».
+    public string? MySkin => skins.GetValueOrDefault(recorder);
 
     public override void ReadReplayData(FArchive archive, int fallbackChunkSize)
     {
@@ -85,6 +90,8 @@ public class ChestReader(ParseMode mode, CancellationToken cancel = default) : F
     {
         cancel.ThrowIfCancellationRequested();
         opensSinceData = 0;
+        if (!netDeltaUpdate && group.PathName.EndsWith(".FortPlayerStateAthena") && channelToActor.TryGetValue(channelIndex, out var wearerId))
+            PeekSkin(archive, group, wearerId, enablePropertyChecksum);
         var kind = netDeltaUpdate || Channels[channelIndex] is null ? Kind.None : KindOf(group);
         if (kind == Kind.None)
             return base.ReceiveProperties(archive, group, channelIndex, out exportGroup, enablePropertyChecksum, netDeltaUpdate);
@@ -133,6 +140,47 @@ public class ChestReader(ParseMode mode, CancellationToken cancel = default) : F
         }
         return true;
     }
+
+    // La bibliothèque ne lit pas les pièces du personnage : on les repère, puis on revient en arrière pour qu'elle lise le paquet.
+    void PeekSkin(FBitArchive archive, NetFieldExportGroup group, uint actor, bool checksum)
+    {
+        archive.Mark();
+        if (checksum) archive.ReadBit();
+        while (!archive.IsError)
+        {
+            var handle = archive.ReadIntPacked();
+            if (handle == 0 || !group.IsValidIndex(handle - 1)) break;
+            var name = group.NetFieldExports[handle - 1]?.Name;
+            var bits = (int)archive.ReadIntPacked();
+            if (bits == 0) continue;
+            if (bits < 0 || bits > archive.GetBitsLeft()) break;
+            if (name == "SoftParts")
+            {
+                if (BodyOf(archive.ReadBytes(bits / 8).ToArray()) is { } body) skins[actor] = body;
+                break;
+            }
+            archive.SkipBits(bits);
+        }
+        archive.Pop();
+    }
+
+    // Les chemins des pièces ne sont pas alignés sur les octets : on les cherche à chaque décalage de bits.
+    // Les pièces « Placeholder » précèdent le chargement du vrai personnage.
+    static string? BodyOf(byte[] raw)
+    {
+        string? body = null;
+        var text = new char[Math.Max(0, raw.Length - 1)];
+        for (var shift = 0; shift < 8; shift++)
+        {
+            for (var i = 0; i < text.Length; i++) text[i] = (char)(byte)((raw[i] >> shift) | (raw[i + 1] << (8 - shift)));
+            foreach (System.Text.RegularExpressions.Match found in BodyPath().Matches(new string(text)))
+                if (!found.Groups[1].Value.Contains("Placeholder")) body = found.Groups[1].Value;
+        }
+        return body;
+    }
+
+    [GeneratedRegex(@"/[A-Za-z0-9_/]+\.(CP_[A-Za-z0-9_]*Body[A-Za-z0-9_]*)")]
+    private static partial Regex BodyPath();
 
     Kind KindOf(NetFieldExportGroup group)
     {

@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace FortniteStats;
 
 /// Stats officielles de fortnite-api.com : toutes les parties du compte, pas seulement celles dont on a le replay.
-/// Facultatif : il faut une clé API, gratuite, sur https://dash.fortnite-api.com.
+/// Il faut une clé API : celle intégrée à l'app, sinon une clé gratuite de https://dash.fortnite-api.com.
 public static class Career
 {
     public record Account(string Id, string Name);
@@ -50,8 +50,17 @@ public static class Career
 
     static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
-    /// season : la saison en cours ; sinon toute la carrière.
-    public static async Task<Data> Fetch(string apiKey, string player, bool season)
+    /// Clé intégrée à la compilation depuis apikey.txt ; null dans une app compilée sans.
+    public static readonly string? BundledKey = ReadBundledKey();
+
+    static string? ReadBundledKey()
+    {
+        using var stream = typeof(Career).Assembly.GetManifestResourceStream("apikey");
+        return stream is null ? null : new StreamReader(stream).ReadToEnd().Trim();
+    }
+
+    /// season : la saison en cours ; sinon toute la carrière. Null : compte trouvé, mais aucune partie comptée sur la période.
+    public static async Task<Data?> Fetch(string apiKey, string player, bool season)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         // La doc annonce l'en-tête Authorization, le client officiel envoie x-api-key : on envoie les deux.
@@ -71,9 +80,12 @@ public static class Career
             Response? parsed = null;
             try { parsed = JsonSerializer.Deserialize<Response>(body, Json); } catch (JsonException) { }
             if (response.IsSuccessStatusCode && parsed?.Data is { } data) return data;
+            // En début de saison : « the requested profile didnt play any match yet », avec le même code qu'un pseudo inconnu.
+            if (response.StatusCode == HttpStatusCode.NotFound && parsed?.Error?.Contains("any match") == true) return null;
             throw new Problem(response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized => "Clé API refusée. Copie-la de nouveau depuis dash.fortnite-api.com.",
+                HttpStatusCode.Unauthorized => BundledKey is null ? "Clé API refusée. Copie-la de nouveau depuis dash.fortnite-api.com."
+                    : "fortnite-api.com refuse la clé de l'app. Vérifie qu'une mise à jour n'est pas disponible.",
                 HttpStatusCode.Forbidden => $"Les statistiques de « {player.Trim()} » sont privées. Dans Fortnite, rends-les publiques dans les réglages de confidentialité du compte, puis réessaie.",
                 HttpStatusCode.NotFound => $"Aucun compte Epic nommé « {player.Trim()} ». Vérifie le pseudo, majuscules comprises.",
                 HttpStatusCode.TooManyRequests => "Trop de demandes d'un coup. Réessaie dans une minute.",
